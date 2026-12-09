@@ -33,8 +33,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          python -m pip install playwright
+          python -m pip install playwright pillow
           python -m playwright install --with-deps chromium
+      - name: Optimize and validate transparent mascot images
+        run: python scripts/prepare_avatars.py
       - name: Test authenticated workout on mobile and desktop
         run: |
           export CA_TEST_WEB="$(mktemp -d)"
