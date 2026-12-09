@@ -7,7 +7,7 @@ import {login,logout,identity,watch,save,book,finish} from './db.js';
 import {performance,showSet,validSet,localDate,comparable} from './domain.js';
 const root=document.querySelector('#app'),dialog=document.querySelector('dialog'),msg=document.querySelector('#notice');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const img=(pose,cls='')=>'<img class="'+cls+'" src="assets/'+pose+(pose==='welcome'?'.webp':'.png')+'" alt="Coach Ahmed">';
+const img=(pose,cls='')=>'<img class="coach-avatar '+cls+'" src="assets/'+pose+(document.documentElement.dataset.avatars==='webp'?'.webp':'.png')+'?v=8" alt="Coach Ahmed" width="1024" height="1024" decoding="async">';
 const button=(text,action,id='',primary=false)=>'<button type="button" data-act="'+action+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(text)+'</button>';
 const link=(name,path)=>'<a class="button" href="#'+esc(path)+'">'+esc(name)+'</a>';
 const empty=(s,pose='main')=>'<div class="empty">'+img(pose)+'<p>'+esc(s)+'</p></div>';
