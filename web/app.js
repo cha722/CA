@@ -8,7 +8,7 @@ import {login,logout,identity,watch,save,book,finish} from './db.js';
 import {performance,showSet,validSet,localDate,comparable} from './domain.js';
 const root=document.querySelector('#app'),dialog=document.querySelector('dialog'),msg=document.querySelector('#notice');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const img=(pose,cls='')=>'<img class="coach-avatar '+cls+'" src="assets/'+pose+'.webp?v=9" alt="Coach Ahmed" decoding="async">';
+const img=(pose,cls='')=>'<img class="coach-avatar '+cls+'" src="assets/'+pose+'.webp?v=10" alt="Coach Ahmed" decoding="async">';
 const button=(text,action,id='',primary=false)=>'<button type="button" data-act="'+action+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(text)+'</button>';
 const link=(name,path)=>'<a class="button" href="#'+esc(path)+'">'+esc(name)+'</a>';
 const empty=(s)=>'<div class="quiet-empty">'+esc(s)+'</div>';
@@ -25,7 +25,7 @@ let calendarView='day';
 let ready=false,allowed=false,problem='',stops=[],catalog=[],query='',day=localDate(),clientFilter='',from='',until='',formSubmit=null,notifyTimer,restEnd=0,revisionQueue=Promise.resolve(),writing=0,dirty=false;
 const row=(kind,id)=>db[kind].find(r=>r.id===id), clientName=id=>row('clients',id)?.name||'Client';
 const clientRows=()=>[['','Choose a client'],...db.clients.filter(c=>c.status!=='archived').map(c=>[c.id,c.name])];
-const id=()=>crypto.randomUUID(),route=()=>decodeURIComponent(location.hash.slice(1)).split('/'),go=p=>{location.hash=p};
+const id=()=>crypto.randomUUID(),route=()=>location.hash.slice(1).split('/').map(part=>{try{return decodeURIComponent(part)}catch{return part}}),go=p=>{location.hash=p};
 const movementList=()=>[...catalog,...db.exercises],settings=()=>row('settings','preferences')||{id:'preferences',name:'Coach Ahmed',start:'07:00',end:'22:00',unit:'kg',rest:90,theme:'light'};
 function notify(text,pose=''){clearTimeout(notifyTimer);msg.innerHTML=(pose?img(pose,'celebrate'):'')+esc(text);notifyTimer=setTimeout(()=>msg.replaceChildren(),6000)}
 function modal(title,html,onSubmit,submitLabel='Save'){
@@ -122,6 +122,7 @@ function analytics(report){
 function prefs(){const p=settings();modal('Workspace settings',field('Calendar time zone','timezone',p.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone,'text','required')+field('Working day starts','start',p.start,'time','required')+field('Working day ends','end',p.end,'time','required')+field('Rest timer (seconds)','rest',p.rest,'number','min="1" max="3600" required')+select('Default weight unit','unit',enumRows(['kg','lb']),p.unit)+select('Appearance','theme',enumRows(['dark','light']),p.theme),async v=>{if(!IANAZone.isValidZone(v.timezone))throw Error('Invalid IANA time zone.');if(v.start>=v.end)throw Error('End time must follow start time.');await save('settings',{...p,...v},p.rev)})}
 function render(){
  if(!allowed)return;const [raw,sub]=route(),page=raw||'home',w=row('workouts',sub);
+ if(['progress','reports','photos'].includes(page)&&sub&&!clientFilter)clientFilter=sub;
  document.body.classList.toggle('light',settings().theme==='light');
  const nav=[['home','Overview'],['schedule','Schedule'],['clients','Clients'],['catalog','Exercises & machines'],['profile','Settings']].map(([k,n])=>'<a href="#'+k+'" class="'+(k===page||(k==='clients'&&['client','session','progress','reports','photos'].includes(page))?'active':'')+'">'+n+'</a>').join('');
  const filterText='<form id="searchForm" class="row"><label>Search<input name="query" value="'+esc(query)+'" type="search"></label><button>Search</button></form>';
@@ -146,7 +147,7 @@ function render(){
  root.querySelector('[data-act=menu]').classList.add('mobile');tick();
 }
 function alertView(){modal('Notifications',img('achievement','portrait')+db.tasks.filter(t=>t.status==='open'&&t.date<=localDate()).map(t=>line(t.name,'Task due '+t.date,link('Open','tasks'))).join('')+workoutLines(db.workouts.filter(w=>w.status==='draft')),async()=>{},'Done')}
-function globalSearch(){modal('Search workspace',field('Search clients, exercises, machines or sessions','search','','search','autofocus')+'<div id="matches"></div>',async()=>{},'Done');const f=dialog.querySelector('input');f.oninput=()=>{const q=f.value.trim().toLowerCase();const hits=[...db.clients.map(c=>[c.name,'client/'+c.id]),...db.workouts.map(w=>[w.name+' · '+clientName(w.client),'session/'+w.id]),...db.machines.map(m=>[m.name,'machines']),...db.programs.map(p=>[p.name,'programs']),...movementList().map(e=>[e.name,'catalog/'+encodeURIComponent(e.name)])];dialog.querySelector('#matches').innerHTML=q?hits.filter(([n])=>n.toLowerCase().includes(q)).slice(0,25).map(([n,p])=>line(n,'',link('Open',p))).join(''):''}}
+function globalSearch(){modal('Search workspace',field('Search clients, exercises, machines or sessions','search','','search','autofocus')+'<div id="matches"></div>',async()=>{},'Done');const f=dialog.querySelector('input');f.oninput=()=>{const q=f.value.trim().toLowerCase();const hits=[...db.clients.map(c=>[c.name,'client/'+c.id]),...db.workouts.map(w=>[w.name+' · '+clientName(w.client),'session/'+w.id]),...db.machines.map(m=>[m.name,'machines/'+encodeURIComponent(m.name)]),...db.programs.map(p=>[p.name,'programs']),...movementList().map(e=>[e.name,'catalog/'+encodeURIComponent(e.name)])];dialog.querySelector('#matches').innerHTML=q?hits.filter(([n])=>n.toLowerCase().includes(q)).slice(0,25).map(([n,p])=>line(n,'',link('Open',p))).join(''):''}}
 function tick(){const out=document.querySelector('#timer');if(out&&restEnd)out.textContent=Math.max(0,Math.ceil((restEnd-Date.now())/1000))+' s'}
 setInterval(tick,500);
 document.addEventListener('submit',e=>{if(e.target.id==='searchForm'){e.preventDefault();query=e.target.query.value;render()}});
@@ -180,5 +181,5 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  else if(a==='print')print();else if(a==='csv'){const rows=[['Client','Date','Exercise','Machine','Performance'],...reportRows().map(({w,e,s})=>[clientName(w.client),w.date,e.name,e.machineName,showSet(s,e)])];const csv=rows.map(r=>r.map(x=>'"'+String(x).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const el=document.createElement('a');el.href=url;el.download='Coach-Ahmed-'+clientName(clientFilter)+'-'+localDate()+'.csv';el.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
  }catch(err){notify(err.message)}
 });
-window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close();dirty=false;const [p,q]=route();query=p==='catalog'&&q?q:'';if(['progress','reports','photos'].includes(p)&&q){clientFilter=q;from='';until=''}else if(p==='schedule')clientFilter='';render()});
+window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close();dirty=false;const [p,q]=route();query=['catalog','machines'].includes(p)&&q?q:'';if(['progress','reports','photos'].includes(p)&&q){clientFilter=q;from='';until=''}else if(p==='schedule')clientFilter='';render()});
 if('serviceWorker' in navigator && !(typeof EMULATOR_BUILD!=='undefined' && EMULATOR_BUILD))navigator.serviceWorker.register('./sw.js').catch(()=>{});
