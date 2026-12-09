@@ -1,0 +1,26 @@
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+import subprocess,json,os
+uid='YLJDBp1UooQ9A3GAlczvI7SQB8V2'
+url='http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-coach/accounts'
+payload={'localId':uid,'email':'coachahmed@gymoyifdsc3567w883ewy.com','password':'emulator-only-password','emailVerified':True}; print(subprocess.check_output(['curl','--noproxy','*','-sS','-X','POST',url,'-H','Authorization: Bearer owner','-H','Content-Type: application/json','-d',json.dumps(payload)]).decode()[:200],flush=True)
+import http.server,threading,functools
+server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=os.environ['CA_TEST_WEB']))
+threading.Thread(target=server.serve_forever,daemon=True).start()
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=os.environ.get('CA_CHROMIUM'),args=['--no-sandbox','--disable-gpu']);p=b.new_page(viewport={'width':390,'height':844})
+ p.on('pageerror',lambda e: print('PAGE ERROR',e,flush=True))
+ p.goto('http://127.0.0.1:'+str(server.server_port));p.get_by_label('Coach password').fill('emulator-only-password');p.get_by_role('button',name='Open workspace').click();p.get_by_text('Today’s schedule',exact=True).wait_for(timeout=20000)
+ def page(route):p.evaluate("hash=>location.hash=hash",route);p.wait_for_timeout(150)
+ def btn(n):return p.get_by_role('button',name=n,exact=True)
+ def form():return p.locator('dialog[open]')
+ def submit(n='Save'):form().get_by_role('button',name=n,exact=True).click();p.wait_for_timeout(350);assert not form().count(),p.locator('dialog').inner_text()
+ page('clients');btn('Add client').click();form().get_by_label('Name',exact=True).fill('Test athlete');submit()
+ page('schedule');btn('Book session').click();form().locator('[name=client]').select_option(label='Test athlete');submit();btn('Start').click();btn('Add exercise').wait_for()
+ btn('Add exercise').click();move=p.locator('#moves option').first.get_attribute('value');form().get_by_label('Find exercise').fill(move);submit('Add to workout')
+ def value(k,v):p.locator('[data-set="0"][data-key="'+k+'"]').fill(v);p.locator('[data-set="0"][data-key="'+k+'"]').press('Tab');p.wait_for_timeout(350)
+ value('weight','50');value('reps','8');p.locator('[data-set="0"][data-key=done]').check();p.wait_for_timeout(450);btn('Finish workout').click();submit('Finish workout');p.reload();p.get_by_text('50 kg × 8 · working').wait_for()
+ page('progress');p.locator('[name=filterClient]').select_option(label='Test athlete');p.get_by_text('Personal records',exact=True).wait_for();assert '50 kg × 8' in p.locator('main').inner_text()
+ assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ p.set_viewport_size({'width':1366,'height':880});page('home');p.get_by_text('Today’s schedule',exact=True).wait_for();assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ print('PASS authenticated dashboard, client, booking, workout, 50 kg × 8, finish, refresh, progress, mobile and desktop.',flush=True)

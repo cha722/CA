@@ -1,3 +1,4 @@
+import {trainingTrend} from './trends.js';
 import {photos,uploadPhoto,removePhoto} from './photos.js';
 import {occurrences} from './calendar.js';
 import {DateTime,IANAZone} from 'luxon';
@@ -13,7 +14,7 @@ const box=(title,body)=>'<section class="panel stack"><h2>'+esc(title)+'</h2>'+b
 const line=(title,sub,actions='')=>'<div class="item"><div><b>'+esc(title)+'</b><br><small>'+esc(sub)+'</small></div><div class="actions">'+actions+'</div></div>';
 const field=(label,name,value='',type='text',extra='')=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
 const options=(rows,current)=>rows.map(([v,t])=>'<option value="'+esc(v)+'" '+(v===current?'selected':'')+'>'+esc(t)+'</option>').join('');
-const select=(label,name,rows,v='',extra='')=>'<label>'+esc(label)+'<select name="'+name+'" '+extra+'>'+options(rows,v)+'</select></label>';
+const select=(label,name,rows,v='',extra='')=>'<label>'+esc(label)+'<select aria-label="'+esc(label)+'" name="'+name+'" '+extra+'>'+options(rows,v)+'</select></label>';
 const enumRows=vals=>vals.map(v=>[v,v]);
 const kinds=['clients','appointments','workouts','machines','exercises','measurements','notes','packages','tasks','programs','settings'];
 const db=Object.fromEntries(kinds.map(k=>[k,[]]));
@@ -99,13 +100,19 @@ function entryCard(e,w,i,editable){
 }
 function session(w){if(!w)return empty('Workout not found.');const ed=w.status==='draft';return '<div class="spread"><div><p class="tag">'+esc(clientName(w.client))+'</p><h1>'+esc(w.name)+'</h1><p class="muted">'+esc(w.date)+' · '+esc(w.status)+'</p></div>'+img(ed?'fitness':'achievement','portrait')+'</div>'+w.entries.map((e,i)=>entryCard(e,w,i,ed)).join('')+(ed?'<div class="panel actions">'+button('Add exercise','addEntry','',true)+button('Create exercise','edit:exercises')+button('Create machine','edit:machines')+button('Rest timer','timer')+'<output id="timer"></output>'+button('Finish workout','finish','',true)+button('Discard','discard')+'</div>':'<div class="actions">'+button('Repeat workout','repeat')+button('Correct workout','correct')+'</div>')}
 function reportRows(){return db.workouts.filter(w=>w.client===clientFilter&&w.status==='finished'&&(!from||w.date>=from)&&(!until||w.date<=until)).sort((a,b)=>a.date.localeCompare(b.date)).flatMap(w=>w.entries.flatMap(e=>e.sets.filter(s=>s.done&&validSet(s,e)).map(s=>({w,e,s}))))}
+function trendChart(data){
+ if(data.length<2)return '';
+ const min=Math.min(...data.map(p=>p.value)),max=Math.max(...data.map(p=>p.value));
+ const xy=data.map((p,i)=>[12+296*i/(data.length-1),62-48*(p.value-min)/(max-min||1)]);
+ return '<svg viewBox="0 0 320 75" role="img" aria-label="Best working set in each session" style="width:100%;max-width:640px"><polyline fill="none" stroke="currentColor" stroke-width="2" points="'+xy.map(p=>p.join(',')).join(' ')+'"/>'+xy.map(([x,y],i)=>'<a href="#session/'+esc(data[i].workout)+'"><circle cx="'+x+'" cy="'+y+'" r="5" fill="#a5ba00"><title>'+esc(data[i].date+' · '+data[i].display)+'</title></circle></a>').join('')+'</svg><small>'+esc(data[0].date+' · '+data[0].display+' → '+data.at(-1).date+' · '+data.at(-1).display)+'</small>';
+}
 function analytics(report){
  const filters='<div class="grid noprint">'+select('Client','filterClient',clientRows(),clientFilter)+field('From','from',from,'date')+field('Until','until',until,'date')+'</div>';
  if(!clientFilter)return filters+empty('Choose a client to see their training history.','achievement');
  const data=reportRows(),history=data.map(({w,e,s})=>line(e.name, w.date+' · '+(e.machineName||e.basis)+' · '+showSet(s,e),link('View session','session/'+w.id))).join('');
  const groups=[];for(const {e} of data)if(!groups.some(x=>comparable(x,e)))groups.push(e);
  const range=db.workouts.filter(w=>(!from||w.date>=from)&&(!until||w.date<=until));
- const records=groups.map(e=>{const h=performance(range,clientFilter,e);if(!h.best)return '';return line(e.name+(e.machineName?' / '+e.machineName:''),showSet(h.best.set,h.best.entry)+' · '+h.best.workout.date,link('Source','session/'+h.best.workout.id))}).join('');
+ const records=groups.map(e=>{const h=performance(range,clientFilter,e);if(!h.best)return '';return line(e.name+(e.machineName?' / '+e.machineName:''),showSet(h.best.set,h.best.entry)+' · '+h.best.workout.date,link('Source','session/'+h.best.workout.id))+trendChart(trainingTrend(range,clientFilter,e))}).join('');
  return filters+box(clientName(clientFilter),'<p>'+esc(from||'First session')+' to '+esc(until||'Latest session')+' · '+data.length+' completed sets</p>'+(report?'<div class="actions">'+button('Export CSV','csv')+button('Print / PDF','print')+'</div>':''))+box('Personal records',records||empty('No comparable working sets in this period.','achievement'))+box('Source sets',history||empty('No completed sets in this period.'));
 }
 function prefs(){const p=settings();modal('Workspace settings',field('Calendar time zone','timezone',p.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone,'text','required')+field('Working day starts','start',p.start,'time','required')+field('Working day ends','end',p.end,'time','required')+field('Rest timer (seconds)','rest',p.rest,'number','min="1" max="3600" required')+select('Default weight unit','unit',enumRows(['kg','lb']),p.unit)+select('Appearance','theme',enumRows(['dark','light']),p.theme),async v=>{if(!IANAZone.isValidZone(v.timezone))throw Error('Invalid IANA time zone.');if(v.start>=v.end)throw Error('End time must follow start time.');await save('settings',{...p,...v},p.rev)})}
@@ -169,3 +176,4 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  }catch(err){notify(err.message)}
 });
 window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close();dirty=false;const [p,q]=route();query=p==='catalog'&&q?q:'';render()});
+if('serviceWorker' in navigator && !(typeof EMULATOR_BUILD!=='undefined' && EMULATOR_BUILD))navigator.serviceWorker.register('./sw.js').catch(()=>{});
