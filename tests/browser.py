@@ -10,7 +10,7 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.environ.get('CA_CHROMIUM'),args=['--no-sandbox','--disable-gpu']);p=b.new_page(viewport={'width':390,'height':844})
  p.on('pageerror',lambda e: print('PAGE ERROR',e,flush=True))
- p.goto('http://127.0.0.1:'+str(server.server_port));p.get_by_label('Coach password').fill('emulator-only-password');p.get_by_role('button',name='Open workspace').click();p.get_by_text('Today’s schedule',exact=True).wait_for(timeout=20000)
+ p.goto('http://127.0.0.1:'+str(server.server_port));assert p.evaluate("""async () => (await Promise.all(['main.png','fitness.png','achievement.png','welcome.webp','welcome.png'].map(src => new Promise(resolve => {const img=new Image();img.onload=()=>resolve(img.naturalWidth>0 && img.naturalHeight>0);img.onerror=()=>resolve(false);img.src='assets/'+src;})))).every(Boolean)"""),'A coach image could not decode';p.get_by_label('Coach password').fill('emulator-only-password');p.get_by_role('button',name='Open workspace').click();p.get_by_text('Today’s schedule',exact=True).wait_for(timeout=20000)
  def page(route):p.evaluate("hash=>location.hash=hash",route);p.wait_for_timeout(150)
  def btn(n):return p.get_by_role('button',name=n,exact=True)
  def form():return p.locator('dialog[open]')
