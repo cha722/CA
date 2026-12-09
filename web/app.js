@@ -9,7 +9,7 @@ import {login,logout,identity,watch,save,book,finish} from './db.js';
 import {performance,showSet,validSet,localDate,comparable} from './domain.js';
 const root=document.querySelector('#app'),dialog=document.querySelector('dialog'),msg=document.querySelector('#notice');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const img=(pose,cls='')=>'<img class="coach-avatar '+cls+'" src="assets/'+pose+'.webp?v=12" alt="Coach Ahmed" decoding="async">';
+const img=(pose,cls='')=>'<img class="coach-avatar '+cls+'" src="assets/'+pose+'.webp?v=13" alt="Coach Ahmed" decoding="async">';
 const button=(text,action,id='',primary=false)=>'<button type="button" data-act="'+action+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(text)+'</button>';
 const link=(name,path)=>'<a class="button" href="#'+esc(path)+'">'+esc(name)+'</a>';
 const empty=(s)=>'<div class="quiet-empty">'+esc(s)+'</div>';

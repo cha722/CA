@@ -92,7 +92,7 @@ with sync_playwright() as pw:
     enter("reps","9")
     btn("Add exercise").click()
     dialog().get_by_label("Find exercise").fill("Plank")
-    page.locator(".exercise-option").filter(has_text=re.compile("^Plank$")).first.click()
+    page.locator('[data-pick="Plank"]').click()
     expect(dialog().locator("[name=mode]")).to_have_value("time")
     submit("Add exercise")
     page.locator('[data-entry="1"][data-set="0"][data-key="value"]').fill("45")
