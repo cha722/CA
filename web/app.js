@@ -123,7 +123,7 @@ function render(){
  const filterText='<form id="searchForm" class="row"><label>Search<input name="query" value="'+esc(query)+'" type="search"></label><button>Search</button></form>';
  let body='';
  if(problem)body=box('Workspace unavailable','<p>'+esc(problem)+'</p>'+button('Retry','reload'));
- else if(!ready)body=empty('Loading private workspace…','main');
+ else if(!ready)body=empty('Loading private workspace…','main')+'<div class="actions">'+button('Retry connection','reload')+'</div>';
  else if(page==='home')body=home();
  else if(page==='clients')body=filterText+button('Add client','edit:clients','',true)+box('Client roster',db.clients.filter(c=>c.name.toLowerCase().includes(query.toLowerCase())).map(c=>line(c.name,c.goal||c.status,link('Open profile','client/'+c.id))).join('')||empty('Add your first client to start training.'));
  else if(page==='client')body=clientView(row('clients',sub));
