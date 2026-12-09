@@ -1,4 +1,4 @@
-export function timetable({day,view,rows,start,end,today,clientName,esc,button,list}){
+export function timetable({day,view,rows,start,end,today,clientName,esc,button,list,filterClient=''}){
  const shift=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
  const monday=d=>shift(d,-((new Date(d+'T00:00:00Z').getUTCDay()+6)%7));
  const label=(d,opts)=>new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{...opts,timeZone:'UTC'});
@@ -8,11 +8,11 @@ export function timetable({day,view,rows,start,end,today,clientName,esc,button,l
  const status=a=>statuses.includes(a.status)?a.status:'scheduled';
  const booked=a=>!['cancelled','no-show'].includes(a.status);
  const sorted=rows.slice().sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
- if(view==='agenda')return list(sorted);
+ if(view==='agenda')return list(sorted.filter(a=>!filterClient||a.client===filterClient));
  if(view==='month'){
   const dates=Array.from({length:42},(_,i)=>shift(monday(day.slice(0,7)+'-01'),i));
   return '<div class="month-calendar">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>'<small>'+x+'</small>').join('')+dates.map(d=>{
-   const items=sorted.filter(a=>a.date===d),count=items.filter(booked).length;
+   const items=sorted.filter(a=>a.date===d&&(!filterClient||a.client===filterClient)),count=items.filter(booked).length;
    return '<button type="button" class="month-date '+(d===today?'is-today ':'')+(d.slice(0,7)!==day.slice(0,7)?'outside':'')+'" data-act="openDay" data-id="'+d+'" aria-label="'+esc(label(d,{dateStyle:'full'})+', '+count+' sessions')+'"><b>'+Number(d.slice(-2))+'</b><small>'+(count?count+' session'+(count===1?'':'s'):'')+'</small>'+items.slice(0,2).map(a=>'<span class="month-event '+status(a)+'">'+esc(clientName(a.client))+'</span>').join('')+'</button>';
   }).join('')+'</div>';
  }
@@ -30,7 +30,7 @@ export function timetable({day,view,rows,start,end,today,clientName,esc,button,l
    if(m<mins(start)||m+30>mins(end)||items.some(a=>booked(a)&&mins(a.start)<m+30&&m<mins(a.end)))return '<div class="calendar-slot" style="top:'+top+'px"></div>';
    const next=Math.min(mins(end),m+60,...items.filter(a=>booked(a)&&mins(a.start)>=m).map(a=>mins(a.start)));
    return '<button type="button" class="calendar-slot free-slot" style="top:'+top+'px" data-act="bookSlot" data-id="'+d+'|'+clock(m)+'|'+clock(next)+'" aria-label="Book '+d+' at '+clock(m)+'">+ Book</button>';
-  }).join('')+events.map(({a,from,to,lane})=>'<article class="calendar-event '+status(a)+'" style="top:'+((from-lo)*2)+'px;height:'+(Math.min(hi-from,to-from)*2)+'px;left:calc('+(lane*100/lanes.length)+'% + 3px);width:calc('+(100/lanes.length)+'% - 6px)"><button type="button" class="event-edit" data-act="booking" data-id="'+esc(a.id)+'"><strong>'+esc(clientName(a.client))+'</strong><small>'+esc(a.start+' – '+a.end)+'</small><span>'+esc(a.name)+'</span></button>'+(['scheduled','confirmed'].includes(a.status)?button('Start','startBooking',a.id):'')+'</article>').join('')+'</div>';
+  }).join('')+events.map(({a,from,to,lane})=>'<article class="calendar-event '+status(a)+'" style="top:'+((from-lo)*2)+'px;height:'+(Math.min(hi-from,to-from)*2)+'px;left:calc('+(lane*100/lanes.length)+'% + 3px);width:calc('+(100/lanes.length)+'% - 6px)"><button type="button" class="event-edit" data-act="booking" data-id="'+esc(a.id)+'"><strong>'+esc(filterClient&&a.client!==filterClient?'Busy':clientName(a.client))+'</strong><small>'+esc(a.start+' – '+a.end)+'</small><span>'+esc(filterClient&&a.client!==filterClient?'Other client':a.name)+'</span></button>'+((!filterClient||a.client===filterClient)&&['scheduled','confirmed'].includes(a.status)?button('Start','startBooking',a.id):'')+'</article>').join('')+'</div>';
  }).join('');
  return legend+'<p class="calendar-hint">Tap a free time to book, or a session to edit.</p><div class="timetable-scroll" tabindex="0" aria-label="Schedule timetable"><div class="timetable '+view+'" style="--days:'+dates.length+'"><div class="calendar-head"><div>Time</div>'+dates.map(d=>'<button type="button" class="calendar-day-head '+(d===today?'is-today':'')+'" data-act="openDay" data-id="'+d+'">'+esc(label(d,{weekday:'short',day:'numeric',month:'short'}))+'</button>').join('')+'</div><div class="calendar-body"><div class="calendar-hours" style="height:'+height+'px">'+slots.map(m=>'<span style="top:'+((m-lo)*2)+'px">'+clock(m)+'</span>').join('')+'</div>'+columns+'</div></div></div>';
 }
