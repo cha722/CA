@@ -10,14 +10,14 @@ export function clientDashboard({c,db,esc,button,link,box,workoutLines,bookingLi
  const convert=m=>Number(m.value)*(m.unit===unit?1:unit==='kg'?0.45359237:2.20462262);
  const fmt=n=>Number(n.toFixed(1)).toString();
  const last=weights.at(-1),first=weights[0],delta=last&&first?convert(last)-convert(first):0;
- const records=activityProgress(sessions,c.id,performance,comparable,unit);
+ const records=activityProgress(sessions,c.id,performance,comparable,unit).sort((a,b)=>b.latestDate.localeCompare(a.latestDate)||a.entry.name.localeCompare(b.entry.name));
  const metrics=[['Sessions completed',sessions.length],['Exercises & activities',new Set(records.map(r=>r.entry.exercise)).size],['Improved exercises',new Set(records.filter(r=>r.improved).map(r=>r.entry.exercise)).size],['Latest session',sessions[0]?.date||'Not recorded']];
  const weightChart=weights.length>1?(()=>{const values=weights.map(convert),lo=Math.min(...values),hi=Math.max(...values),points=values.map((v,i)=>[12+296*i/(values.length-1),67-53*(v-lo)/(hi-lo||1)]);return '<svg viewBox="0 0 320 82" class="weight-chart" role="img" aria-label="Body weight over time"><polyline fill="none" stroke="#987900" stroke-width="2.5" points="'+points.map(p=>p.join(',')).join(' ')+'"/>'+points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3" fill="#b19800"/>').join('')+'</svg><small>'+esc(first.date+' · '+fmt(convert(first))+' '+unit)+' → '+esc(last.date+' · '+fmt(convert(last))+' '+unit)+'</small>'})():'<p class="muted">Record body weight on two dates to see a trend.</p>';
  const header='<div class="profile-heading"><div>'+link('‹ All clients','clients')+'<h1>'+esc(c.name)+'</h1><p class="muted">'+esc(c.goal||'Personal training')+'</p></div>'+button('Edit profile','edit:clients',c.id)+'</div><div class="profile-actions">'+(c.status==='archived'?'':button(drafts.length?'Continue training':'Record training','recordClient',c.id,true)+button('Book session','bookClient',c.id))+button('Add note','clientNote',c.id)+'</div>';
  const progress=box('Training overview', '<div class="profile-metrics">'+metrics.map(([k,v])=>'<div class="metric"><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>');
- const lifts=box('Exercise & activity progress',records.length?'<p class="muted">Compare the same exercise, machine and tracking method across completed sessions.</p><div class="activity-grid">'+records.map(r=>activityCard(r,esc,link,trendChart,trainingTrend(sessions,c.id,r.entry))).join('')+'</div>'+link('Detailed training history','progress/'+c.id):'<p class="muted">Record a training session to track weights lifted, repetitions, duration or distance for each activity.</p>');
+ const lifts=box('Exercise & activity progress',records.length?'<div class="activity-toolbar"><label>Find an activity<input type="search" data-activity-search placeholder="Search exercise or machine" autocomplete="off"></label><label>Show<select data-activity-mode aria-label="Filter activities"><option value="">All activities</option><option value="weighted">Weight lifted</option><option value="bodyweight">Repetitions</option><option value="assisted">Assisted exercises</option><option value="time">Duration</option><option value="distance">Distance</option></select></label></div><p class="muted" data-activity-count aria-live="polite">'+records.length+' activities · All completed sessions</p><div class="activity-grid">'+records.map(r=>activityCard(r,esc,link,trendChart,trainingTrend(sessions,c.id,r.entry))).join('')+'</div><p data-activity-empty hidden>No matching activities.</p>'+link('Detailed training history','progress/'+c.id):'<p class="muted">Record a training session to track weights lifted, repetitions, duration or distance for each activity.</p>');
  const others='<details class="advanced"><summary>Appointments &amp; attendance</summary>'+bookingLines(db.appointments.filter(a=>a.client===c.id))+'</details><details class="advanced"><summary>Notes</summary>'+simpleRows('notes',db.notes.filter(n=>n.client===c.id))+'</details><details class="advanced"><summary>More client information</summary><div class="actions">'+link('Progress photos','photos/'+c.id)+link('Reports','reports/'+c.id)+'</div>'+simpleRows('packages',db.packages.filter(p=>p.client===c.id))+simpleRows('measurements',db.measurements.filter(m=>m.client===c.id&&!weights.includes(m)))+'</details>';
- return header+progress+(drafts.length?box('Training in progress',workoutLines(drafts)):'')+lifts+box('Recent training',workoutLines(sessions.slice(0,8)))+'<details class="advanced optional-body"><summary>Body weight (optional)</summary>'+button('Log body weight','clientMeasure',c.id)+(last?'<p>Latest body weight: <strong>'+esc(fmt(convert(last))+' '+unit)+'</strong></p>':'')+weightChart+simpleRows('measurements',weights.slice(-5).reverse())+'</details>'+others;
+ return header+progress+(drafts.length?box('Training in progress',workoutLines(drafts)):'')+lifts+box('Training history ('+sessions.length+')',sessions.length?sessions.map(w=>'<details class="session-history"><summary><strong>'+esc(w.date)+'</strong><span>'+esc(w.name)+' · '+w.entries.filter(e=>e.sets.some(s=>s.done)).length+' activities</span></summary>'+w.entries.filter(e=>e.sets.some(s=>s.done)).map(e=>'<div class="history-entry"><strong>'+esc(e.name)+'</strong><small>'+esc(e.sets.filter(s=>s.done).map(s=>showSet(s,e)+(s.type==='warm-up'?' (warm-up)':'')).join(' · '))+'</small></div>').join('')+link('View full session','session/'+w.id)+'</details>').join(''):'<p class="muted">No completed training sessions yet.</p>')+'<details class="advanced optional-body"><summary>Body weight (optional)</summary>'+button('Log body weight','clientMeasure',c.id)+(last?'<p>Latest body weight: <strong>'+esc(fmt(convert(last))+' '+unit)+'</strong></p>':'')+weightChart+simpleRows('measurements',weights.slice(-5).reverse())+'</details>'+others;
 }
 
 export function activityProgress(sessions,client,performance,comparable,unit='kg'){
@@ -29,20 +29,26 @@ export function activityProgress(sessions,client,performance,comparable,unit='kg
   if(seen.some(e=>comparable(e,entry)))continue;
   seen.push(entry);
   const h=performance(sessions,client,entry);
-  if(!h.best)continue;
+  if(!h.history.length)continue;
   const dates=new Map();
+  const allDates=new Map();
   for(const row of h.history){
+   const allDay=allDates.get(row.workout.id)||{workout:row.workout,sets:[]};
+   allDay.sets.push(...row.sets.map(set=>({set,entry:row.entry})));allDates.set(row.workout.id,allDay);
    const sets=row.sets.filter(s=>s.type!=='warm-up');
    if(!sets.length)continue;
    const day=dates.get(row.workout.id)||{workout:row.workout,sets:[]};
    day.sets.push(...sets.map(set=>({set,entry:row.entry})));
    dates.set(row.workout.id,day);
   }
-  const points=[...dates.values()].sort((a,b)=>a.workout.date.localeCompare(b.workout.date)||a.workout.started-b.workout.started);
+  const ordered=m=>[...m.values()].sort((a,b)=>a.workout.date.localeCompare(b.workout.date)||a.workout.started-b.workout.started);
+  const allPoints=ordered(allDates),points=dates.size?ordered(dates):allPoints;
   const mode=entry.mode,weighted=mode==='weighted'||mode==='assisted';
   const value=x=>weighted?load(x.set,x.entry):mode==='bodyweight'?Number(x.set.reps):Number(x.set.value);
   const bestOf=p=>p.sets.reduce((a,x)=>{if(!a)return x;const d=value(x)-value(a);return (mode==='assisted'?d<0:d>0)||(d===0&&Number(x.set.reps)>Number(a.set.reps))?x:a},null);
   const first=bestOf(points[0]),latest=bestOf(points.at(-1)),best=bestOf({sets:points.flatMap(p=>p.sets)});
+  const highest=bestOf({sets:allPoints.flatMap(p=>p.sets)});
+  const highestSession=allPoints.find(p=>p.sets.includes(highest));
   const metric=weighted?unit:mode==='bodyweight'?'reps':mode==='time'?'sec':'m';
   const display=x=>fmt(value(x))+' '+metric+(weighted?' × '+x.set.reps+' reps':'');
   const delta=value(latest)-value(first);
@@ -51,15 +57,29 @@ export function activityProgress(sessions,client,performance,comparable,unit='kg
   const multi=points.length>1;
   const improved=multi&&(mode==='assisted'?delta<-.0001:mode==='time'?false:delta>.0001||equalLoad&&repsDelta>0);
   const change=!multi?'First recorded session':equalLoad&&repsDelta!==0?(repsDelta>0?'+':'')+repsDelta+' reps at the same load':Math.abs(delta)<.0001?'No change':(delta>0?'+':'')+fmt(delta)+' '+metric+(mode==='assisted'?' assistance':'');
-  records.push({entry,first:display(first),latest:display(latest),best:display(best),firstDate:points[0].workout.date,latestDate:points.at(-1).workout.date,count:points.length,change,improved,mode,multi});
+  records.push({entry,first:display(first),latest:display(latest),best:display(best),firstDate:points[0].workout.date,latestDate:points.at(-1).workout.date,count:allPoints.length,change,improved,mode,multi,highest:display(highest),highestDate:highestSession.workout.date,highestWorkout:highestSession.workout.id,highestWarmup:highest.set.type==='warm-up',history:allPoints.map(p=>({date:p.workout.date,id:p.workout.id,sets:p.sets.map(x=>({result:display(x),type:x.set.type}))})),working:dates.size>0});
  }
  return records;
 }
 function activityCard(r,esc,link,chart,trend){
  const category={weighted:'Weight lifted',assisted:'Assistance',bodyweight:'Repetitions',time:'Duration',distance:'Distance'}[r.mode]||'Performance';
- return '<article class="activity-card"><div class="activity-title"><div><strong>'+esc(r.entry.name)+'</strong><small>'+esc([category,r.entry.machineName,r.mode==='weighted'||r.mode==='assisted'?r.entry.basis:''].filter(Boolean).join(' · '))+'</small></div><span class="activity-count">'+r.count+' session'+(r.count===1?'':'s')+'</span></div><div class="activity-values"><div><small>First session</small><b>'+esc(r.first)+'</b></div><div><small>Latest session</small><b>'+esc(r.latest)+'</b></div><div><small>Personal best'+(r.mode==='time'?' (longest)':'')+'</small><b>'+esc(r.best)+'</b></div></div><p class="activity-change '+(r.improved?'improved':'')+'">'+esc(r.change)+'</p>'+chart(trend)+'</article>';
+ const recordLabel={weighted:'Heaviest weight lifted',assisted:'Lowest assistance',bodyweight:'Most repetitions',time:'Longest duration',distance:'Farthest distance'}[r.mode]||'Best recorded performance';
+ const descriptor=[category,r.entry.machineName,r.mode==='weighted'||r.mode==='assisted'?r.entry.basis:''].filter(Boolean).join(' · ');
+ return '<article class="activity-card" data-activity-mode="'+esc(r.mode)+'" data-activity-name="'+esc(r.entry.name+' '+descriptor)+'"><div class="activity-title"><div><strong>'+esc(r.entry.name)+'</strong><small>'+esc(descriptor)+'</small></div><span class="activity-count">'+r.count+' session'+(r.count===1?'':'s')+'</span></div><div class="activity-record"><small>'+esc(recordLabel)+'</small><strong>'+esc(r.highest)+'</strong><div><small>'+esc(r.highestDate+(r.highestWarmup?' · Warm-up':'') )+'</small>'+link('View record','session/'+r.highestWorkout)+'</div></div><div class="activity-values"><div><small>First session</small><b>'+esc(r.first)+'</b></div><div><small>Latest session</small><b>'+esc(r.latest)+'</b></div><div><small>'+ (r.working?'Best working set':'Best warm-up')+'</small><b>'+esc(r.best)+'</b></div></div><p class="activity-change '+(r.improved?'improved':'')+'">'+esc(r.change)+'</p>'+chart(trend)+'<details class="activity-history"><summary>All results ('+r.count+' sessions)</summary>'+r.history.slice().reverse().map(h=>'<div class="activity-history-row"><div><strong>'+esc(h.date)+'</strong>'+link('Open session','session/'+h.id)+'</div><div class="activity-set-chips">'+h.sets.map((x,i)=>'<span><small>Set '+(i+1)+(x.type==='warm-up'?' · Warm-up':'')+'</small><b>'+esc(x.result)+'</b></span>').join('')+'</div></div>').join('')+'</details></article>';
 }
-
+export function filterActivities(root){
+ const search=root.querySelector('[data-activity-search]'),mode=root.querySelector('select[data-activity-mode]');
+ if(!search||!mode)return;
+ const q=search.value.trim().toLowerCase(),cards=[...root.querySelectorAll('.activity-card')];
+ let visible=0;
+ for(const card of cards){card.hidden=!(card.dataset.activityName.toLowerCase().includes(q)&&(!mode.value||card.dataset.activityMode===mode.value));if(!card.hidden)visible++;}
+ root.querySelector('[data-activity-count]').textContent=visible+' of '+cards.length+' activities · All completed sessions';
+ root.querySelector('[data-activity-empty]').hidden=visible!==0;
+}
+if(typeof document!=='undefined'){
+ const onFilter=e=>{if(e.target.matches('[data-activity-search],select[data-activity-mode]'))filterActivities(e.target.closest('.panel'))};
+ document.addEventListener('input',onFilter);document.addEventListener('change',onFilter);
+}
 export function wireExercisePicker(dialog,moves,machines,esc){
  const input=dialog.querySelector('[name=move]'),results=dialog.querySelector('#exercise-results'),equipment=dialog.querySelector('[name=equipmentFilter]'),machineSearch=dialog.querySelector('[name=machineSearch]'),machine=dialog.querySelector('[name=machine]');
  if(!input||!results)return;
