@@ -25,6 +25,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm ci
+      - run: node --check web/bundle.js && node --check web/app.js && node --check web/coach-ui.js && node --check web/training-ui.js
       - run: npm test
       - run: npm run test:rules
       - run: npm run build
