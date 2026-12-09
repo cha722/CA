@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: false
@@ -40,32 +41,26 @@ jobs:
           cp -a web/. "$CA_TEST_WEB/"
           npx esbuild web/app.js --bundle --format=esm --define:EMULATOR_BUILD=true --outfile="$CA_TEST_WEB/bundle.js"
           npx firebase emulators:exec --project demo-coach --only auth,firestore 'python tests/browser.py'
-      - uses: actions/upload-artifact@v4
+      - name: Upload validated Pages site
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
-          name: validated-web
           path: web
-          retention-days: 1
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: validate
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: validated-web
-          path: web
       - uses: actions/configure-pages@v5
         with:
           enablement: true
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: web
       - id: publish
         uses: actions/deploy-pages@v4
