@@ -3,7 +3,7 @@ export const config={apiKey:'AIzaSyA3wNEmxdxEzhIYlUBRNndOr41RsY9yCRw',authDomain
 export const email='coachahmed@gymoyifdsc3567w883ewy.com';
 export function comparable(a,b){return ['exercise','machine','mode','basis'].every(k=>a[k]===b[k])}
 export function norm(s,e){return Number(s.weight)*(e.unit==='lb'?0.45359237:1)}
-export function validSet(s,e){return e.mode==='time'||e.mode==='distance'?Number(s.value)>0:Number.isInteger(Number(s.reps))&&Number(s.reps)>0&&(e.mode==='bodyweight'||(s.weight!==''&&Number.isFinite(Number(s.weight))&&Number(s.weight)>=0))}
+export function validSet(s,e){return e.mode==='time'||e.mode==='distance'?Number.isFinite(Number(s.value))&&Number(s.value)>0:Number.isInteger(Number(s.reps))&&Number(s.reps)>0&&(e.mode==='bodyweight'||(s.weight!==''&&s.weight!==null&&s.weight!==undefined&&Number.isFinite(Number(s.weight))&&Number(s.weight)>=0))}
 export function performance(workouts,client,entry,omit=''){
  const sessions=workouts.filter(w=>w.client===client&&w.status==='finished'&&w.id!==omit).sort((a,b)=>a.date.localeCompare(b.date)||a.started-b.started);
  const history=sessions.flatMap(w=>w.entries.filter(e=>comparable(e,entry)).map(e=>({workout:w,entry:e,sets:e.sets.filter(s=>s.done&&validSet(s,e))}))).filter(h=>h.sets.length);
@@ -11,7 +11,7 @@ export function performance(workouts,client,entry,omit=''){
  for(const h of history)for(const s of h.sets){
   if(s.type==='warm-up')continue;
   const value=['time','distance'].includes(entry.mode)?Number(s.value):entry.mode==='bodyweight'?Number(s.reps):norm(s,h.entry);
-  if(!best||(entry.mode==='assisted'?value<best.value:value>best.value))best={...h,set:s,value};
+  if(!best||(entry.mode==='assisted'?value<best.value:value>best.value)||(Math.abs(value-best.value)<0.000001&&Number(s.reps)>Number(best.set.reps)))best={...h,set:s,value};
  }
  return {history,best,last:history.at(-1)};
 }

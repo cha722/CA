@@ -64,7 +64,22 @@ export function wireExercisePicker(dialog,moves,machines,esc){
  const input=dialog.querySelector('[name=move]'),results=dialog.querySelector('#exercise-results'),equipment=dialog.querySelector('[name=equipmentFilter]'),machineSearch=dialog.querySelector('[name=machineSearch]'),machine=dialog.querySelector('[name=machine]');
  if(!input||!results)return;
  const draw=()=>{const q=input.value.trim().toLowerCase(),filter=equipment?.value||'';const found=moves.filter(m=>(!filter||m.equipment===filter)&&[m.name,m.group,m.equipment,m.category].join(' ').toLowerCase().includes(q));results.innerHTML='<small class="muted">'+found.length+' matching exercises'+(found.length>24?' · showing 24':'')+'</small>'+found.slice(0,24).map(m=>'<button type="button" class="exercise-option" data-pick="'+esc(m.name)+'"><strong>'+esc(m.name)+'</strong><small>'+esc([m.group,m.equipment].filter(Boolean).join(' · '))+'</small></button>').join('');};
- input.addEventListener('input',draw);equipment?.addEventListener('change',draw);results.addEventListener('click',ev=>{const b=ev.target.closest('[data-pick]');if(!b)return;input.value=b.dataset.pick;const picked=moves.find(m=>m.name===b.dataset.pick),mode=dialog.querySelector('[name=mode]');if(picked&&mode){mode.value=picked.category==='stretching'||picked.category==='cardio'?'time':picked.equipment==='body only'?'bodyweight':'weighted';}draw()});
+ input.addEventListener('input',()=>{const picked=moves.find(m=>m.name.toLowerCase()===input.value.trim().toLowerCase());if(picked){const mode=dialog.querySelector('[name=mode]');if(mode)mode.value=defaultTracking(picked);}draw()});equipment?.addEventListener('change',draw);results.addEventListener('click',ev=>{const b=ev.target.closest('[data-pick]');if(!b)return;input.value=b.dataset.pick;const picked=moves.find(m=>m.name===b.dataset.pick),mode=dialog.querySelector('[name=mode]');if(picked&&mode){mode.value=defaultTracking(picked);}draw()});
  if(machineSearch&&machine)machineSearch.addEventListener('input',()=>{const q=machineSearch.value.trim().toLowerCase(),selected=machine.value;machine.innerHTML='<option value="">No specific machine</option>'+machines.filter(m=>[m.name,m.type,m.location].join(' ').toLowerCase().includes(q)||m.id===selected).map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name)+'</option>').join('');machine.value=selected});
  draw();
+}
+
+export function loginMessage(error){
+ const code=String(error?.code||'');
+ if(['auth/invalid-api-key','auth/app-not-authorized','auth/unauthorized-domain','auth/requests-from-referer-blocked'].includes(code)||/API_KEY_HTTP_REFERRER_BLOCKED|API_KEY_SERVICE_BLOCKED|API key not valid/i.test(error?.message||''))return 'Connection blocked by Firebase configuration. Ask the administrator to check API key restrictions and authorized domains.';
+ if(code==='auth/network-request-failed')return 'Network unavailable. Check the internet connection and try again.';
+ if(code==='auth/too-many-requests')return 'Too many login attempts. Try again later.';
+ if(code==='auth/operation-not-allowed')return 'Password sign-in is not enabled. Ask the administrator to check Firebase Authentication.';
+ return 'Unable to sign in. Check the coach password and try again.';
+}
+export function defaultTracking(move){
+ const name=String(move?.name||'').toLowerCase(),category=String(move?.category||'').toLowerCase(),equipment=String(move?.equipment||'').toLowerCase();
+ if(/assisted/.test(name))return 'assisted';
+ if(/plank|wall sit|dead hang|isometric|hold\b/.test(name)||category==='stretching'||category==='cardio')return 'time';
+ return equipment==='body only'?'bodyweight':'weighted';
 }
