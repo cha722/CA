@@ -1,5 +1,5 @@
-const cacheName='ca-shell-v4';
-const assets=['./','./index.html','./bundle.js?v=3','./style.css?v=4','./icon.svg','./catalog.json','./manifest.webmanifest',...['main','welcome','achievement','fitness'].map(k=>'./assets/'+k+(k==='welcome'?'.webp':'.png'))];
+const cacheName='ca-shell-v5';
+const assets=['./','./index.html','./bundle.js?v=5','./style.css?v=5','./icon.svg','./catalog.json','./manifest.webmanifest',...['main','welcome','achievement','fitness'].map(k=>'./assets/'+k+(k==='welcome'?'.webp':'.png'))];
 const urls=new Set(assets.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(assets)).then(()=>self.skipWaiting()));

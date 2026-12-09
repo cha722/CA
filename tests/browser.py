@@ -15,7 +15,7 @@ with sync_playwright() as pw:
  def btn(n):return p.get_by_role('button',name=n,exact=True)
  def form():return p.locator('dialog[open]')
  def submit(n='Save'):form().get_by_role('button',name=n,exact=True).click();p.wait_for_timeout(350);assert not form().count(),p.locator('dialog').inner_text()
- page('clients');btn('Add client').click();form().get_by_label('Name',exact=True).fill('Test athlete');submit()
+ assert p.locator('.quick-actions').get_by_text('Clients',exact=True).is_visible();page('clients');btn('Add client').click();form().get_by_label('Name',exact=True).fill('Test athlete');submit()
  page('schedule');btn('Book session').click();form().locator('[name=client]').select_option(label='Test athlete');submit();btn('Start').click();btn('Add exercise').wait_for()
  btn('Add exercise').click();move=p.locator('#moves option').first.get_attribute('value');form().get_by_label('Find exercise').fill(move);submit('Add to workout')
  def value(k,v):p.locator('[data-set="0"][data-key="'+k+'"]').fill(v);p.locator('[data-set="0"][data-key="'+k+'"]').press('Tab');p.wait_for_timeout(350)
