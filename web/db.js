@@ -51,6 +51,6 @@ export async function finish(w){
    if(!booking||booking.client!==w.client||['cancelled','no-show'].includes(booking.status))throw Error('Linked appointment has changed.');
    tx.update(a,{status:'completed',rev:booking.rev+1});
   }
-  tx.update(target,{status:'finished',ended:Date.now(),rev:w.rev+1});
+  tx.update(target,{entries:w.entries,status:'finished',ended:Date.now(),rev:w.rev+1});
  });
 }

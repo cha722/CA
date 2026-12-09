@@ -1,7 +1,7 @@
-const cacheName='ca-shell-v11';
-const assets=['./','./index.html','./bundle.js?v=11','./style.css?v=11','./icon.svg','./catalog.json','./timetable.js','./coach-ui.js','./manifest.webmanifest','./assets/main.webp?v=11'];
+const cacheName='ca-shell-v12';
+const assets=['./','./index.html','./bundle.js?v=12','./style.css?v=12','./icon.svg','./catalog.json','./timetable.js','./coach-ui.js','./training-ui.js','./manifest.webmanifest','./assets/main.webp?v=12'];
 const urls=new Set(assets.map(p=>new URL(p,self.registration.scope).href));
-for(const pose of ['main','welcome','achievement','fitness'])for(const ext of ['webp'])urls.add(new URL('./assets/'+pose+'.'+ext+'?v=11',self.registration.scope).href);
+for(const pose of ['main','welcome','achievement','fitness'])for(const ext of ['webp'])urls.add(new URL('./assets/'+pose+'.'+ext+'?v=12',self.registration.scope).href);
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(assets)).then(()=>self.skipWaiting()));
 });
