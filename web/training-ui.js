@@ -29,7 +29,12 @@ export function trainingCard({e,w,i,editable,history,esc,button,line,showSet,opt
  const timed=['time','distance'].includes(e.mode),body=e.mode==='bodyweight';
  const last=prev?prev.sets.map(s=>showSet(s,prev.entry)).join(' · '):'First time recording this exercise';
  const header='<div class="training-card-title"><div><small>Exercise '+(i+1)+'</small><h2>'+esc(e.name)+'</h2>'+(e.machineName?'<small>'+esc(e.machineName)+'</small>':'')+'</div>'+(history.best?'<div class="training-best"><small>Personal best</small><strong>'+esc(showSet(history.best.set,history.best.entry))+'</strong></div>':'')+'</div><p class="training-last"><strong>Previous session:</strong> '+esc(last)+'</p>';
- const rows=e.sets.map((s,j)=>editable?'<div class="training-set '+(timed||body?'single-value':'')+'"><span class="set-number">'+(j+1)+'</span>'+(timed?control('value',j,s.value,e.mode==='time'?'Seconds':'Metres'):(body?'':control('weight',j,s.weight,e.mode==='assisted'?'Assistance ('+e.unit+')':'Weight ('+e.unit+')'))+(!timed?control('reps',j,s.reps,'Reps'):'')+'<label class="set-done"><span>Done</span><input '+attr('done',j)+' type="checkbox" '+(s.done?'checked':'')+'></label></div>':(s.done?line('Set '+(j+1),showSet(s,e)+' · '+s.type):'')).join('');
+ const rows=e.sets.map((s,j)=>{
+  if(!editable)return s.done?line('Set '+(j+1),showSet(s,e)+' · '+s.type):'';
+  const fields=timed?control('value',j,s.value,e.mode==='time'?'Seconds':'Metres'):
+   (body?'':control('weight',j,s.weight,e.mode==='assisted'?'Assistance ('+e.unit+')':'Weight ('+e.unit+')'))+control('reps',j,s.reps,'Reps');
+  return '<div class="training-set '+(timed||body?'single-value':'')+'"><span class="set-number">'+(j+1)+'</span>'+fields+'<label class="set-done"><span>Done</span><input '+attr('done',j)+' type="checkbox" '+(s.done?'checked':'')+'></label></div>';
+ }).join('');
  const extras=editable?'<div class="training-card-actions">'+button('Add set','addSet',i)+(prev?button('Copy last session','copySets',i):'')+'</div><details class="advanced"><summary>More exercise options</summary>'+e.sets.map((s,j)=>'<label>Set '+(j+1)+' type<select '+attr('type',j)+'>'+options(enumRows(['working','warm-up','drop','back-off','failure','AMRAP']),s.type)+'</select></label>').join('')+control('settings',-1,e.settings,'Machine adjustments','text')+control('notes',-1,e.notes,'Notes','text')+button('Remove exercise','removeEntry',i)+'</details>':'<small>'+esc([e.settings,e.notes].filter(Boolean).join(' · '))+'</small>';
  return '<section class="panel training-card">'+header+'<div class="training-sets">'+rows+'</div>'+extras+'</section>';
 }
