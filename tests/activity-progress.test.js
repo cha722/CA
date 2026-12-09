@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {activityProgress} from '../web/coach-ui.js';
+import {performance,comparable} from '../web/domain.js';
+const entry=(exercise,mode,set,machine='')=>({exercise,name:exercise,mode,basis:'total',machine,unit:'kg',sets:[{done:true,type:'working',weight:'',reps:'',value:'',...set}]});
+const workout=(id,date,entries)=>({id,date,started:0,status:'finished',client:'a',entries});
+const a=workout('1','2026-01-01',[entry('Bench','weighted',{weight:40,reps:8}),entry('Push-up','bodyweight',{reps:10}),entry('Plank','time',{value:30}),entry('Row','distance',{value:500}),entry('Pull-up','assisted',{weight:30,reps:8})]);
+const b=workout('2','2026-01-08',[entry('Bench','weighted',{weight:50,reps:10}),entry('Push-up','bodyweight',{reps:15}),entry('Plank','time',{value:45}),entry('Row','distance',{value:750}),entry('Pull-up','assisted',{weight:20,reps:8})]);
+test('activity-specific first and latest results',()=>{const r=activityProgress([b,a],'a',performance,comparable);const get=name=>r.find(x=>x.entry.name===name);assert.equal(get('Bench').first,'40 kg × 8 reps');assert.equal(get('Bench').latest,'50 kg × 10 reps');assert.equal(get('Bench').change,'+10 kg');assert.equal(get('Push-up').change,'+5 reps');assert.equal(get('Plank').change,'+15 sec');assert.equal(get('Plank').improved,false);assert.equal(get('Row').change,'+250 m');assert.equal(get('Pull-up').improved,true);assert.equal(get('Pull-up').change,'-10 kg assistance');});
+test('same load rep gains and distinct machines',()=>{const x=workout('3','2026-01-15',[entry('Bench','weighted',{weight:40,reps:12}),entry('Bench','weighted',{weight:90,reps:5},'different')]);const bench=activityProgress([a,x],'a',performance,comparable).filter(x=>x.entry.name==='Bench');assert.equal(bench.length,2);assert.equal(bench.find(x=>x.count===2).change,'+4 reps at the same load');assert.equal(bench.find(x=>x.count===1).improved,false);});
