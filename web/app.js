@@ -1,0 +1,171 @@
+import {photos,uploadPhoto,removePhoto} from './photos.js';
+import {occurrences} from './calendar.js';
+import {DateTime,IANAZone} from 'luxon';
+import {login,logout,identity,watch,save,book,finish} from './db.js';
+import {performance,showSet,validSet,localDate,comparable} from './domain.js';
+const root=document.querySelector('#app'),dialog=document.querySelector('dialog'),msg=document.querySelector('#notice');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const img=(pose,cls='')=>'<img class="'+cls+'" src="assets/'+pose+'.webp" alt="Coach Ahmed">';
+const button=(text,action,id='',primary=false)=>'<button type="button" data-act="'+action+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(text)+'</button>';
+const link=(name,path)=>'<a class="button" href="#'+esc(path)+'">'+esc(name)+'</a>';
+const empty=(s,pose='main')=>'<div class="empty">'+img(pose)+'<p>'+esc(s)+'</p></div>';
+const box=(title,body)=>'<section class="panel stack"><h2>'+esc(title)+'</h2>'+body+'</section>';
+const line=(title,sub,actions='')=>'<div class="item"><div><b>'+esc(title)+'</b><br><small>'+esc(sub)+'</small></div><div class="actions">'+actions+'</div></div>';
+const field=(label,name,value='',type='text',extra='')=>'<label>'+esc(label)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
+const options=(rows,current)=>rows.map(([v,t])=>'<option value="'+esc(v)+'" '+(v===current?'selected':'')+'>'+esc(t)+'</option>').join('');
+const select=(label,name,rows,v='',extra='')=>'<label>'+esc(label)+'<select name="'+name+'" '+extra+'>'+options(rows,v)+'</select></label>';
+const enumRows=vals=>vals.map(v=>[v,v]);
+const kinds=['clients','appointments','workouts','machines','exercises','measurements','notes','packages','tasks','programs','settings'];
+const db=Object.fromEntries(kinds.map(k=>[k,[]]));
+const names={home:'Overview',clients:'Clients',schedule:'Schedule',workouts:'Active workouts',history:'Workout history',catalog:'Exercise library',machines:'Gym machines',progress:'Progress & records',measurements:'Measurements',photos:'Progress photos',programs:'Programs',attendance:'Attendance',packages:'Session packages',notes:'Client notes',tasks:'Tasks',reports:'Reports',profile:'Coach profile'};
+let calendarView='day';
+let ready=false,allowed=false,problem='',stops=[],catalog=[],query='',day=localDate(),clientFilter='',from='',until='',formSubmit=null,notifyTimer,restEnd=0,revisionQueue=Promise.resolve(),writing=0,dirty=false;
+const row=(kind,id)=>db[kind].find(r=>r.id===id), clientName=id=>row('clients',id)?.name||'Client';
+const clientRows=()=>[['','Choose a client'],...db.clients.filter(c=>c.status!=='archived').map(c=>[c.id,c.name])];
+const id=()=>crypto.randomUUID(),route=()=>decodeURIComponent(location.hash.slice(1)).split('/'),go=p=>{location.hash=p};
+const movementList=()=>[...catalog,...db.exercises],settings=()=>row('settings','preferences')||{id:'preferences',name:'Coach Ahmed',start:'07:00',end:'22:00',unit:'kg',rest:90,theme:'dark'};
+function notify(text,pose=''){clearTimeout(notifyTimer);msg.innerHTML=(pose?img(pose,'celebrate'):'')+esc(text);notifyTimer=setTimeout(()=>msg.replaceChildren(),6000)}
+function modal(title,html,onSubmit,submitLabel='Save'){
+ dialog.innerHTML='<h2>'+esc(title)+'</h2><form>'+html+'<div class="error" role="alert"></div><div class="actions"><button class="primary">'+esc(submitLabel)+'</button>'+button('Close','close')+'</div></form>';formSubmit=onSubmit;if(!dialog.open)dialog.showModal();
+}
+dialog.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,b=f.querySelector('[type=submit],button.primary');b.disabled=true;try{await formSubmit(Object.fromEntries(new FormData(f)));dialog.close();render()}catch(err){f.querySelector('.error').textContent=err.message}finally{b.disabled=false}});
+function gated(){
+ root.innerHTML='<main class="gate">'+img('main')+'<div class="stack"><div class="brand">COACH AHMED</div><h1>Private workspace</h1><p class="muted">Personal Training &amp; Performance</p></div><form id="access">'+field('Coach password','password','','password','required autocomplete="current-password"')+'<button class="primary">Open workspace</button><div class="error" role="alert"></div></form></main>';
+ root.querySelector('form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{await login(e.target.password.value)}catch{e.target.querySelector('.error').textContent='Access failed. Check the password and connection.'}finally{b.disabled=false}};
+}
+identity(ok=>{allowed=ok;ready=false;problem='';stops.forEach(f=>f());stops=[];for(const k of kinds)db[k]=[];if(dialog.open)dialog.close();if(!ok){gated();return}const seen=new Set();render();for(const k of kinds)stops.push(watch(k,rows=>{db[k]=rows;seen.add(k);ready=seen.size===kinds.length;if(!writing&&!dirty&&!dialog.open&&!root.contains(document.activeElement?.closest('input,textarea,select')))render()},err=>{problem=err.code==='permission-denied'?'Firestore access denied. Publish the coach-only rules for this project.':err.message;render()}))});
+fetch('./catalog.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(x=>{catalog=x;if(ready)render()}).catch(()=>notify('Exercise catalog could not load. Reload to retry.'));
+function formRecord(kind,data,fields,title,transform=x=>x){modal(title,fields,async values=>{const item=transform({...data,...values,id:data.id||id()});await save(kind,item,data.rev);notify('Saved')})}
+function edit(kind,record={},preset=''){
+ const d=record;const c=select('Client','client',clientRows(),d.client||preset,'required '+(d.id?'disabled':''));
+ const name=field('Name','name',d.name,'text','required maxlength=140');
+ const date=field('Date','date',d.date||localDate(),'date','required');
+ const status=(values,v)=>select('Status','status',enumRows(values),v);
+ const fields={
+ clients:name+field('Training goal','goal',d.goal)+field('Phone (optional)','phone',d.phone,'tel')+status(['active','paused','archived'],d.status),
+ exercises:name+field('Muscle group','group',d.group)+field('Equipment type','equipment',d.equipment),
+ machines:name+field('Machine type','type',d.type)+field('Location or machine number','location',d.location)+status(['available','maintenance','archived'],d.status),
+ measurements:c+date+field('Measurement','name',d.name||'Body weight','text','required')+field('Value','value',d.value,'number','min="0.01" step="any" required')+select('Unit','unit',enumRows(['kg','lb','cm','in','%']),d.unit),
+ notes:c+date+name+field('Note','body',d.body,'text','required'),
+ tasks:name+field('Due date','date',d.date||localDate(),'date','required')+status(['open','done'],d.status),
+ packages:c+name+field('Purchased sessions','count',d.count,'number','min="1" step="1" required')+date+field('Expiry','expires',d.expires,'date'),
+ programs:name+field('Objective','goal',d.goal)+field('Exercise names (one session, comma-separated)','plan',d.plan,'text','required')+select('Assigned client','client',[['','Unassigned'],...clientRows().slice(1)],d.client)
+ };formRecord(kind,d,fields[kind],(d.id?'Edit ':'Add ')+({clients:'client',exercises:'exercise',machines:'machine',measurements:'measurement',notes:'note',tasks:'task',packages:'package',programs:'program'}[kind]));
+}
+function appointment(d={}){
+ modal(d.id?'Edit appointment':'Book a session',select('Client','client',clientRows(),d.client||clientFilter,'required '+(d.id?'disabled':''))+field('Session title','name',d.name||'Personal training','text','required')+field('Date','date',d.date||day,'date','required')+field('Start','start',d.start||'09:00','time','required')+field('End','end',d.end||'10:00','time','required')+select('Status','status',enumRows(['scheduled','confirmed','completed','cancelled','no-show']),d.status)+(d.id?'':select('Repeat','frequency',enumRows(['once','daily','weekly']))+field('Number of occurrences','count',1,'number','min="1" max="50" required')),async v=>{if(v.start>=v.end||v.start<settings().start||v.end>settings().end)throw Error('Choose an interval within working hours.');const {frequency,count,...values}=v;await book(occurrences({...d,...values,id:d.id||id()},frequency||'once',Number(count||1),d.timezone||settings().timezone||Intl.DateTimeFormat().resolvedOptions().timeZone));notify('Appointment saved')});
+}
+function inCalendar(date){const selected=DateTime.fromISO(day);if(calendarView==='agenda')return true;if(calendarView==='day')return date===day;return date>=selected.startOf(calendarView).toISODate()&&date<=selected.endOf(calendarView).toISODate()}
+function bookingLines(rows){return rows.sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)).map(a=>line(clientName(a.client),a.date+' · '+a.start+'–'+a.end+' · '+a.name+' · '+a.status,button('Edit','booking',a.id)+(['scheduled','confirmed'].includes(a.status)?button('Start','startBooking',a.id,true):''))).join('')||empty('No sessions scheduled.')}
+function home(){
+ const today=DateTime.now().setZone(settings().timezone||'local').toISODate(),bookings=db.appointments.filter(a=>a.date===today),drafts=db.workouts.filter(w=>w.status==='draft');
+ return '<section class="hero"><div class="copy"><p>'+esc(new Date().toLocaleDateString('en',{weekday:'long',month:'long',day:'numeric'}))+'</p><h1>Welcome back,<br>Coach Ahmed.</h1><div class="actions">'+button('Start workout','start','',true)+button('Book session','booking')+'</div></div>'+img('welcome','welcome')+'</section><div class="grid">'+[['Active clients',db.clients.filter(c=>c.status==='active').length],['Today’s sessions',bookings.filter(a=>a.status!=='cancelled').length],['Active workouts',drafts.length],['Completed workouts',db.workouts.filter(w=>w.status==='finished').length]].map(([t,v])=>'<div class="tile"><small>'+t+'</small><strong>'+v+'</strong></div>').join('')+'</div>'+box('Today’s schedule',bookingLines(bookings))+box('Resume training',workoutLines(drafts))+box('Upcoming tasks',simpleRows('tasks',db.tasks.filter(t=>t.status==='open').sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5)));
+}
+function workoutLines(ws){return ws.sort((a,b)=>b.date.localeCompare(a.date)||b.started-a.started).map(w=>line(w.name,clientName(w.client)+' · '+w.date,link(w.status==='draft'?'Resume':'View','session/'+w.id))).join('')||empty('No workouts here yet.','fitness')}
+function simpleRows(kind,rows){return rows.map(r=>line(r.name,[r.client?clientName(r.client):'',r.date,r.value?r.value+' '+r.unit:'',r.body,r.goal,r.location,r.status,kind==='packages'?balance(r)+' sessions remaining':''].filter(Boolean).join(' · '),button('Edit','edit:'+kind,r.id)+(kind==='programs'?button('Start workout','programStart',r.id):''))).join('')||empty('No entries yet.')}
+function balance(p){
+ const packs=db.packages.filter(x=>x.client===p.client).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+ const left=new Map(packs.map(x=>[x.id,Number(x.count)]));
+ for(const a of db.appointments.filter(a=>a.client===p.client&&a.status==='completed').sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start))){
+ const pack=packs.find(x=>x.date<=a.date&&(!x.expires||a.date<=x.expires)&&left.get(x.id)>0);
+ if(pack)left.set(pack.id,left.get(pack.id)-1);
+ }
+ return left.get(p.id);
+}
+function clientView(c){if(!c)return empty('Client not found.');return box(c.name,'<p>'+esc(c.goal||c.status)+'</p><div class="actions">'+button('Start workout','start',c.id,true)+button('Edit profile','edit:clients',c.id)+button('Add measurement','clientMeasure',c.id)+button('Add note','clientNote',c.id)+'</div>')+box('Training history',workoutLines(db.workouts.filter(w=>w.client===c.id&&w.status!=='discarded')))+box('Measurements',simpleRows('measurements',db.measurements.filter(m=>m.client===c.id)))+box('Notes',simpleRows('notes',db.notes.filter(n=>n.client===c.id)))+box('Schedule',bookingLines(db.appointments.filter(a=>a.client===c.id)))}
+async function newWorkout(client,appointment='',program){
+ if(!row('clients',client))throw Error('Choose a client.');
+ const key=appointment?'booking-'+appointment:id(),existing=row('workouts',key);
+ if(existing&&existing.status!=='discarded'){go('session/'+key);return}
+ const entries=[];if(program)for(const name of program.plan.split(',').map(n=>n.trim()).filter(Boolean)){const move=movementList().find(e=>e.name.toLowerCase()===name.toLowerCase());if(!move)throw Error('Exercise missing from library: '+name);entries.push(entryFor(move,'','weighted','total',settings().unit))}
+ const w={id:key,client,appointment,name:program?.name||row('appointments',appointment)?.name||'Training session',date:localDate(),started:Date.now(),status:'draft',entries};await save('workouts',w,existing?.rev);go('session/'+key);
+}
+function start(client='',program){modal('Start workout',select('Client','client',clientRows(),client,'required'),v=>newWorkout(v.client,'',program),'Start workout')}
+const modes=[['weighted','Weighted reps'],['bodyweight','Bodyweight reps'],['assisted','Assisted reps'],['time','Duration (seconds)'],['distance','Distance (metres)']];
+const newSet=()=>({id:id(),weight:'',reps:'',value:'',done:false,type:'working'});
+function entryFor(move,machine,mode,basis,unit){return {id:id(),exercise:move.id,name:move.name,machine,machineName:row('machines',machine)?.name||'',mode,basis,unit,settings:'',notes:'',sets:[newSet(),newSet(),newSet()]}}
+function addExercise(w){
+ modal('Add exercise',field('Find exercise','move','','text','required list="moves" autocomplete="off"')+'<datalist id="moves">'+movementList().map(e=>'<option value="'+esc(e.name)+'">').join('')+'</datalist>'+select('Physical machine','machine',[['','No specific machine'],...db.machines.filter(m=>m.status==='available').map(m=>[m.id,m.name])])+select('Tracking','mode',modes)+select('Load convention','basis',enumRows(['total','per hand','per side']))+select('Unit','unit',enumRows(['kg','lb']),settings().unit),async v=>{const m=movementList().find(e=>e.name.toLowerCase()===v.move.toLowerCase().trim());if(!m)throw Error('Choose a library exercise, or use Create exercise first.');await changeWorkout(w.id,current=>current.entries.push(entryFor(m,v.machine,v.mode,v.basis,v.unit)))},'Add to workout');
+}
+function changeWorkout(key,mutate){
+ writing++;const task=revisionQueue.then(async()=>{const old=row('workouts',key);if(!old)throw Error('Workout unavailable');const next=structuredClone(old);mutate(next);const updated=await save('workouts',next,old.rev);const index=db.workouts.findIndex(r=>r.id===key);if(index>=0&&db.workouts[index].rev<=updated.rev)db.workouts[index]=updated;});
+ revisionQueue=task.catch(()=>{});return task.finally(()=>{writing--;if(!writing&&!dirty)render()});
+}
+function entryCard(e,w,i,editable){
+ const h=performance(db.workouts,w.client,e,w.id),prev=h.last;
+ const attr=(key,j)=>'data-entry="'+i+'" data-set="'+j+'" data-key="'+key+'"';
+ const control=(key,j,value,label,type='number')=>'<label>'+label+'<input '+attr(key,j)+' type="'+type+'" value="'+esc(value)+'" '+(type==='number'?'min="0" step="'+(key==='reps'?'1':'any')+'" inputmode="decimal"':'')+'></label>';
+ return box(e.name,'<p class="muted">'+esc([e.machineName,e.basis,e.mode].filter(Boolean).join(' · '))+'</p><div>'+ (h.best?'Record: <strong>'+esc(showSet(h.best.set,h.best.entry))+'</strong> · '+esc(h.best.workout.date):'No previous performance yet')+(prev?'<br><small>Last session '+esc(prev.workout.date)+' · '+esc(prev.sets.map(s=>showSet(s,prev.entry)).join(', '))+' · '+esc(prev.entry.settings)+'</small>':'')+'</div>'+e.sets.map((s,j)=>editable?'<div class="set"><small>#'+(j+1)+'</small>'+(['time','distance'].includes(e.mode)?control('value',j,s.value,e.mode==='time'?'Seconds':'Metres'):(e.mode==='bodyweight'?'':control('weight',j,s.weight,e.unit))+control('reps',j,s.reps,'Reps'))+'<label>Type<select '+attr('type',j)+'>'+options(enumRows(['working','warm-up','drop','back-off','failure','AMRAP']),s.type)+'</select></label><label>Done<input '+attr('done',j)+' type="checkbox" '+(s.done?'checked':'')+'></label></div>':(s.done?line('Set '+(j+1),showSet(s,e)+' · '+s.type):'')).join('')+(editable?control('settings',-1,e.settings,'Machine adjustments','text')+control('notes',-1,e.notes,'Notes','text')+'<div class="actions">'+button('Add set','addSet',i)+(prev?button('Copy previous sets','copySets',i):'')+button('Remove exercise','removeEntry',i)+'</div>':'<small>'+esc([e.settings,e.notes].filter(Boolean).join(' · '))+'</small>'));
+}
+function session(w){if(!w)return empty('Workout not found.');const ed=w.status==='draft';return '<div class="spread"><div><p class="tag">'+esc(clientName(w.client))+'</p><h1>'+esc(w.name)+'</h1><p class="muted">'+esc(w.date)+' · '+esc(w.status)+'</p></div>'+img(ed?'fitness':'achievement','portrait')+'</div>'+w.entries.map((e,i)=>entryCard(e,w,i,ed)).join('')+(ed?'<div class="panel actions">'+button('Add exercise','addEntry','',true)+button('Create exercise','edit:exercises')+button('Create machine','edit:machines')+button('Rest timer','timer')+'<output id="timer"></output>'+button('Finish workout','finish','',true)+button('Discard','discard')+'</div>':'<div class="actions">'+button('Repeat workout','repeat')+button('Correct workout','correct')+'</div>')}
+function reportRows(){return db.workouts.filter(w=>w.client===clientFilter&&w.status==='finished'&&(!from||w.date>=from)&&(!until||w.date<=until)).sort((a,b)=>a.date.localeCompare(b.date)).flatMap(w=>w.entries.flatMap(e=>e.sets.filter(s=>s.done&&validSet(s,e)).map(s=>({w,e,s}))))}
+function analytics(report){
+ const filters='<div class="grid noprint">'+select('Client','filterClient',clientRows(),clientFilter)+field('From','from',from,'date')+field('Until','until',until,'date')+'</div>';
+ if(!clientFilter)return filters+empty('Choose a client to see their training history.','achievement');
+ const data=reportRows(),history=data.map(({w,e,s})=>line(e.name, w.date+' · '+(e.machineName||e.basis)+' · '+showSet(s,e),link('View session','session/'+w.id))).join('');
+ const groups=[];for(const {e} of data)if(!groups.some(x=>comparable(x,e)))groups.push(e);
+ const range=db.workouts.filter(w=>(!from||w.date>=from)&&(!until||w.date<=until));
+ const records=groups.map(e=>{const h=performance(range,clientFilter,e);if(!h.best)return '';return line(e.name+(e.machineName?' / '+e.machineName:''),showSet(h.best.set,h.best.entry)+' · '+h.best.workout.date,link('Source','session/'+h.best.workout.id))}).join('');
+ return filters+box(clientName(clientFilter),'<p>'+esc(from||'First session')+' to '+esc(until||'Latest session')+' · '+data.length+' completed sets</p>'+(report?'<div class="actions">'+button('Export CSV','csv')+button('Print / PDF','print')+'</div>':''))+box('Personal records',records||empty('No comparable working sets in this period.','achievement'))+box('Source sets',history||empty('No completed sets in this period.'));
+}
+function prefs(){const p=settings();modal('Workspace settings',field('Calendar time zone','timezone',p.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone,'text','required')+field('Working day starts','start',p.start,'time','required')+field('Working day ends','end',p.end,'time','required')+field('Rest timer (seconds)','rest',p.rest,'number','min="1" max="3600" required')+select('Default weight unit','unit',enumRows(['kg','lb']),p.unit)+select('Appearance','theme',enumRows(['dark','light']),p.theme),async v=>{if(!IANAZone.isValidZone(v.timezone))throw Error('Invalid IANA time zone.');if(v.start>=v.end)throw Error('End time must follow start time.');await save('settings',{...p,...v},p.rev)})}
+function render(){
+ if(!allowed)return;const [raw,sub]=route(),page=raw||'home',w=row('workouts',sub);
+ document.body.classList.toggle('light',settings().theme==='light');
+ const nav=Object.entries(names).map(([k,n])=>'<a href="#'+k+'" class="'+(k===page?'active':'')+'">'+n+'</a>').join('');
+ const filterText='<form id="searchForm" class="row"><label>Search<input name="query" value="'+esc(query)+'" type="search"></label><button>Search</button></form>';
+ let body='';
+ if(problem)body=box('Workspace unavailable','<p>'+esc(problem)+'</p>'+button('Retry','reload'));
+ else if(!ready)body=empty('Loading private workspace…','main');
+ else if(page==='home')body=home();
+ else if(page==='clients')body=filterText+button('Add client','edit:clients','',true)+box('Client roster',db.clients.filter(c=>c.name.toLowerCase().includes(query.toLowerCase())).map(c=>line(c.name,c.goal||c.status,link('Open profile','client/'+c.id))).join('')||empty('Add your first client to start training.'));
+ else if(page==='client')body=clientView(row('clients',sub));
+ else if(page==='schedule')body='<div class="grid">'+select('View','calendarView',enumRows(['day','week','month','agenda']),calendarView)+field('Schedule date','day',day,'date')+select('Filter client','filterClient',[['','All clients'],...clientRows().slice(1)],clientFilter)+'</div>'+button('Book session','booking','',true)+box(day,bookingLines(db.appointments.filter(a=>inCalendar(a.date)&&(!clientFilter||a.client===clientFilter))));
+ else if(page==='workouts'||page==='history')body=button('Start workout','start','',true)+box(names[page],workoutLines(db.workouts.filter(w=>w.status===(page==='history'?'finished':'draft'))));
+ else if(page==='session')body=session(w);
+ else if(page==='catalog'){const found=movementList().filter(m=>[m.name,m.group,m.equipment,m.category].join(' ').toLowerCase().includes(query.toLowerCase()));body=filterText+button('Create exercise','edit:exercises')+box(found.length+' exercises',found.slice(0,150).map(m=>line(m.name,[m.group,m.equipment].filter(Boolean).join(' · '),row('exercises',m.id)?button('Edit','edit:exercises',m.id):'')).join('')+(found.length>150?'<small>Showing the first 150. Search to narrow the list.</small>':''))}
+ else if(page==='photos')body=select('Client','filterClient',clientRows(),clientFilter)+(clientFilter?box('Private progress photos','<p class="muted">Private uploads require an enabled Firebase Storage bucket on Blaze.</p><div class="actions">'+button('View photos','viewPhotos')+button('Upload photo','uploadPhoto')+'</div><div id="gallery" class="grid"></div>'):empty('Choose a client to view permitted photos.'));
+ else if(page==='attendance')body=box('Attendance by client',db.clients.map(c=>{const a=db.appointments.filter(x=>x.client===c.id),att=a.filter(x=>x.status==='completed').length,miss=a.filter(x=>x.status==='no-show').length;return line(c.name,att+' attended · '+miss+' missed · '+(att+miss?Math.round(100*att/(att+miss))+'%':'No attendance yet'))}).join('')||empty('No attendance yet.'));
+ else if(page==='progress'||page==='reports')body=analytics(page==='reports');
+ else if(['machines','measurements','notes','tasks','packages','programs'].includes(page))body=button('Add '+({machines:'machine',measurements:'measurement',notes:'note',tasks:'task',packages:'package',programs:'program'}[page]),'edit:'+page,'',true)+box(names[page],simpleRows(page,db[page]));
+ else if(page==='profile')body=box('Coach Ahmed',img('main','portrait')+'<p>Personal Training &amp; Performance</p><p>Working hours '+esc(settings().start)+'–'+esc(settings().end)+' · '+esc(settings().unit)+'</p><div class="actions">'+button('Settings','prefs')+button('Lock workspace','logout')+'</div>');
+ else body=empty('Page not found.');
+ root.innerHTML='<div class="layout"><aside class="side"><a class="brand" href="#home">'+img('main')+'COACH AHMED</a><nav>'+nav+'</nav></aside><main class="page"><header class="top"><div class="row">'+button('Menu','menu')+'<a class="brand mobile" href="#profile">'+img('main')+'COACH AHMED</a><small class="desktop">Personal Training &amp; Performance</small></div><div class="actions">'+button('Search','global')+button('Alerts','alerts')+'</div></header>'+(page!=='session'&&page!=='home'?'<h1 class="screen-title">'+esc(names[page]||'Client profile')+'</h1>':'')+'<div class="stack">'+body+'</div></main><div class="bottom">'+[['home','Home'],['clients','Clients'],['schedule','Schedule'],['workouts','Workout'],['progress','Progress']].map(([k,n])=>'<a href="#'+k+'">'+n+'</a>').join('')+'</div></div>';
+ root.querySelector('[data-act=menu]').classList.add('mobile');tick();
+}
+function alertView(){modal('Notifications',img('achievement','portrait')+db.tasks.filter(t=>t.status==='open'&&t.date<=localDate()).map(t=>line(t.name,'Task due '+t.date,link('Open','tasks'))).join('')+workoutLines(db.workouts.filter(w=>w.status==='draft')),async()=>{},'Done')}
+function globalSearch(){modal('Search workspace',field('Search clients, exercises, machines or sessions','search','','search','autofocus')+'<div id="matches"></div>',async()=>{},'Done');const f=dialog.querySelector('input');f.oninput=()=>{const q=f.value.trim().toLowerCase();const hits=[...db.clients.map(c=>[c.name,'client/'+c.id]),...db.workouts.map(w=>[w.name+' · '+clientName(w.client),'session/'+w.id]),...db.machines.map(m=>[m.name,'machines']),...db.programs.map(p=>[p.name,'programs']),...movementList().map(e=>[e.name,'catalog/'+encodeURIComponent(e.name)])];dialog.querySelector('#matches').innerHTML=q?hits.filter(([n])=>n.toLowerCase().includes(q)).slice(0,25).map(([n,p])=>line(n,'',link('Open',p))).join(''):''}}
+function tick(){const out=document.querySelector('#timer');if(out&&restEnd)out.textContent=Math.max(0,Math.ceil((restEnd-Date.now())/1000))+' s'}
+setInterval(tick,500);
+document.addEventListener('submit',e=>{if(e.target.id==='searchForm'){e.preventDefault();query=e.target.query.value;render()}});
+document.addEventListener('input',e=>{if(e.target.matches('[data-key]'))dirty=true});
+document.addEventListener('change',async ev=>{const t=ev.target;if(dialog.contains(t)||!allowed)return;
+ if(t.dataset.key){const key=t.dataset.key,i=Number(t.dataset.entry),j=Number(t.dataset.set),v=t.type==='checkbox'?t.checked:t.value,sessionId=route()[1];dirty=false;
+ try{await changeWorkout(sessionId,w=>{const e=w.entries[i];if(j<0){e[key]=v;return}const s=e.sets[j];s[key]=v;if(s.done&&!validSet(s,e))throw Error('Enter valid set values before marking it complete.');if(key==='done'&&v)restEnd=Date.now()+Number(settings().rest)*1000});}catch(err){notify(err.message);render()}return}
+ if(t.name==='calendarView')calendarView=t.value;else if(t.name==='filterClient')clientFilter=t.value;else if(t.name==='from')from=t.value;else if(t.name==='until')until=t.value;else if(t.name==='day')day=t.value;else return;render();
+});
+document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,key=b.dataset.id,[,sid]=route(),w=row('workouts',sid);
+ try{
+ if(a==='close'){dialog.close();return}if(a==='logout'){await logout();return}if(a==='reload'){location.reload();return}if(a==='menu'){root.querySelector('.side').classList.toggle('open');return}
+ if(!allowed||!ready)return;
+ if(a.startsWith('edit:')){const k=a.slice(5);edit(k,row(k,key)||{});return}
+ if(a==='viewPhotos'){const client=clientFilter,gallery=document.querySelector('#gallery');gallery.textContent='Loading photos…';try{const items=await photos(client);if(!gallery.isConnected){items.forEach(x=>URL.revokeObjectURL(x.url));return}gallery.innerHTML=items.map(x=>'<figure><img style="max-width:100%" src="'+esc(x.url)+'" alt="Private progress photograph"><figcaption>'+esc(x.key.split('_').slice(0,2).join(' · '))+'</figcaption>'+button('Delete photo','deletePhoto',x.key)+'</figure>').join('')||'<p>No photos yet.</p>';gallery.querySelectorAll('img').forEach(i=>i.onload=()=>URL.revokeObjectURL(i.src))}catch{gallery.textContent='Private Storage is unavailable. Check the bucket, billing plan and access rules.'}}
+ else if(a==='deletePhoto'&&confirm('Permanently delete this private photo?')){await removePhoto(clientFilter,key);render()}
+ else if(a==='uploadPhoto'){const c=clientFilter;modal('Upload private photo',field('Photo date','date',localDate(),'date','required')+select('View','view',enumRows(['front','back','left','right']))+field('Photo','file','','file','required accept="image/jpeg,image/png,image/webp"')+'<label><input type="checkbox" required>Client permission obtained</label>',async v=>{await uploadPhoto(c,dialog.querySelector('[type=file]').files[0],v.date,v.view);notify('Private photo saved')})}
+ else if(a==='global')globalSearch();else if(a==='alerts')alertView();else if(a==='booking')appointment(row('appointments',key)||{});else if(a==='start')start(key);else if(a==='startBooking'){const ap=row('appointments',key);await newWorkout(ap.client,ap.id)}else if(a==='programStart'){const pr=row('programs',key);start(pr.client,pr)}else if(a==='clientMeasure')edit('measurements',{},key);else if(a==='clientNote')edit('notes',{},key);else if(a==='prefs')prefs();else if(a==='addEntry')addExercise(w);
+ else if(a==='addSet')await changeWorkout(sid,n=>n.entries[key].sets.push(newSet()));
+ else if(a==='copySets')await changeWorkout(sid,n=>{const e=n.entries[key],last=performance(db.workouts,n.client,e,n.id).last;if(e.sets.some(s=>s.done||s.weight!==''||s.reps!==''||s.value!=='')&&!confirm('Replace the current inputs?'))return;e.unit=last.entry.unit;e.sets=last.sets.map(s=>({...s,id:id(),done:false}));e.settings=last.entry.settings});
+ else if(a==='removeEntry'&&confirm('Remove this exercise and its sets?'))await changeWorkout(sid,n=>n.entries.splice(Number(key),1));
+ else if(a==='timer'){restEnd=Date.now()+Number(settings().rest)*1000;tick()}
+ else if(a==='discard'&&confirm('Discard this workout draft?')){await changeWorkout(sid,n=>n.status='discarded');go('workouts')}
+ else if(a==='finish'){
+ await revisionQueue;const current=row('workouts',sid),done=current.entries.flatMap(e=>e.sets.filter(s=>s.done&&validSet(s,e)));if(!done.length)throw Error('Complete at least one set first.');
+ const prior=db.workouts.filter(x=>x.id!==sid),candidate={...current,status:'finished'};
+ const records=current.entries.filter(e=>{const before=performance(prior,current.client,e).best,after=performance([...prior,candidate],current.client,e).best;return before&&after?.workout.id===sid&&before.value!==after.value});
+ modal('Finish workout?',img('fitness','portrait')+'<p>'+done.length+' completed sets will count toward '+esc(clientName(current.client))+'’s history.</p>',async()=>{await finish(current);notify(records.length?'New personal record · '+records.map(e=>e.name).join(', '):'Workout completed',records.length?'achievement':'fitness')},'Finish workout');
+ }else if(a==='repeat'){const next={...w,id:id(),rev:0,appointment:'',date:localDate(),started:Date.now(),ended:null,status:'draft',entries:w.entries.map(e=>({...e,id:id(),sets:e.sets.map(s=>({...s,id:id(),done:false}))}))};await save('workouts',next);go('session/'+next.id)}
+ else if(a==='correct'){modal('Correct completed set',select('Set','set',w.entries.flatMap((e,i)=>e.sets.map((s,j)=>s.done?[i+'/'+j,e.name+' · '+showSet(s,e)]:null).filter(Boolean)))+field('Corrected weight (weighted sets)','weight','','number','min="0" step="any"')+field('Corrected reps','reps','','number','min="1"')+field('Corrected seconds or metres','value','','number','min="0" step="any"')+field('Workout date','date',w.date,'date','required'),async v=>changeWorkout(sid,n=>{const [i,j]=v.set.split('/'),e=n.entries[i],s=e.sets[j];for(const k of ['weight','reps','value'])if(v[k]!=='')s[k]=v[k];if(!validSet(s,e))throw Error('Invalid corrected set.');n.date=v.date}))}
+ else if(a==='print')print();else if(a==='csv'){const rows=[['Client','Date','Exercise','Machine','Performance'],...reportRows().map(({w,e,s})=>[clientName(w.client),w.date,e.name,e.machineName,showSet(s,e)])];const csv=rows.map(r=>r.map(x=>'"'+String(x).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const el=document.createElement('a');el.href=url;el.download='Coach-Ahmed-'+clientName(clientFilter)+'-'+localDate()+'.csv';el.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+ }catch(err){notify(err.message)}
+});
+window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close();dirty=false;const [p,q]=route();query=p==='catalog'&&q?q:'';render()});

@@ -1,0 +1,10 @@
+rules_version = '2';
+service firebase.storage {
+ match /b/{bucket}/o {
+  match /coaches/{coach}/clients/{client}/photos/{file} {
+   function owner(){return request.auth != null && request.auth.uid == coach && coach == 'YLJDBp1UooQ9A3GAlczvI7SQB8V2' && firestore.exists(/databases/(default)/documents/coaches/$(coach)/clients/$(client));}
+   allow read, delete: if owner();
+   allow create: if owner() && request.resource.size < 8 * 1024 * 1024 && request.resource.contentType in ['image/jpeg','image/png','image/webp'];
+  }
+ }
+}
