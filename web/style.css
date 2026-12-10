@@ -151,3 +151,6 @@ body.light { --bg:#f2f4ef; --text:#192920; --muted:#53645a; --line:#d5ddd4; }
 .roster-shortlist { display:grid; gap:7px; margin-bottom:12px; }
 .roster-shortlist .client-card { padding:10px; }
 @media(max-width:800px) { .day-date+h1 { margin-top:38px; } }
+
+/* Quick daily actions and clear, touch-friendly recording controls. */
+.agenda-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.agenda-actions .button,.agenda-actions button{min-height:40px;padding:8px 12px}.agenda-actions .primary{background:#284d3a;color:#fff;border-color:#284d3a}.day-lead .actions{flex-wrap:wrap}.training-set:has(.set-done input:checked){background:color-mix(in srgb,#7ca68a 12%,var(--card));border-radius:10px}.training-set input[type=number]{font-variant-numeric:tabular-nums}.training-card .set-done input{min-width:24px;min-height:24px}.training-card .remove-set{min-width:36px;min-height:36px}.training-actions>button{min-height:46px}.agenda-person small{overflow-wrap:anywhere}@media(max-width:480px){.agenda-row{grid-template-columns:auto minmax(0,1fr);gap:8px 12px}.agenda-actions{grid-column:2;justify-content:flex-start}.agenda-actions button,.agenda-actions .button{min-height:42px}.day-lead .actions>*{flex:1 1 auto}.session-count{padding-left:12px}}
