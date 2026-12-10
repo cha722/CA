@@ -1,7 +1,8 @@
 
 const clientUI=new Map();
 const icon=(name)=>{const paths={training:'<path d="M6 5v14M18 5v14M3 9v6M21 9v6M6 12h12"/>',activities:'<path d="M3 12h4l3-7 4 14 3-7h4"/>',progress:'<path d="m3 17 6-6 4 4 8-9M15 6h6v6"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>'};return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[name]||paths.activities)+'</svg>'};
-const shortDate=d=>{const date=new Date(d+'T00:00:00Z');return Number.isFinite(date.getTime())?date.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Not recorded'};
+const dateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const shortDate=d=>{const date=new Date(d+'T00:00:00Z');return Number.isFinite(date.getTime())?dateFormat.format(date):'Not recorded'};
 const categoryName=m=>({weighted:'Weight lifted',assisted:'Assistance',bodyweight:'Repetitions',time:'Duration',distance:'Distance'}[m]||'Performance');
 const recordKey=r=>JSON.stringify([r.entry.exercise,r.entry.machine,r.mode,r.entry.basis]);
 function profileChart(r,esc){
@@ -12,10 +13,13 @@ function profileChart(r,esc){
  const marks=[lo,(lo+hi)/2,hi].map(v=>'<line x1="60" x2="600" y1="'+y(v)+'" y2="'+y(v)+'" stroke="currentColor" opacity=".14"/><text x="53" y="'+(y(v)+4)+'" text-anchor="end">'+esc(fmt(v))+'</text>').join('');
  return '<div class="profile-chart-wrap"><small>'+esc(categoryName(r.mode)+' ('+unit+') · Best '+(r.working?'working':'warm-up')+' set per session')+'</small><svg class="profile-trend" viewBox="0 0 620 180" role="img" aria-label="'+esc(r.entry.name+' performance over '+pts.length+' sessions')+'">'+marks+'<path d="M'+coords.join(' L')+' L600,144 L60,144 Z" fill="#e1c326" opacity=".12"/><polyline points="'+coords.join(' ')+'" fill="none" stroke="#a38c00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'+pts.map((p,i)=>'<circle cx="'+x(i)+'" cy="'+y(p.value)+'" r="4" fill="#a38c00" stroke="white" stroke-width="1.5"><title>'+esc(shortDate(p.date)+' · '+p.display)+'</title></circle>').join('')+'<text x="60" y="168">'+esc(shortDate(pts[0].date))+'</text><text x="600" y="168" text-anchor="end">'+esc(shortDate(pts.at(-1).date))+'</text></svg></div>';
 }
+function focusResult(r,esc){
+ return '<div class="focus-result"><div class="focus-values"><div><small>First result</small><b>'+esc(r.first)+'</b></div><div><small>Latest result</small><b>'+esc(r.latest)+'</b></div><div><small>Change</small><b class="'+(r.improved?'gain':'')+'">'+esc(r.change)+'</b></div></div>'+profileChart(r,esc)+'</div>';
+}
 function progressFocus(records,state,esc){
  if(!records.length)return '';
  const focus=Math.max(0,records.findIndex(r=>recordKey(r)===state.focus));
- return '<section class="panel client-focus"><div class="client-section-heading"><div><span class="profile-eyebrow">PERFORMANCE</span><h2>Progress over time</h2></div><label class="focus-select">Activity<select data-focus-activity aria-label="Progress activity">'+records.map((r,i)=>'<option value="'+esc(recordKey(r))+'" '+(i===focus?'selected':'')+'>'+esc(r.entry.name+' · '+categoryName(r.mode)+(r.entry.machineName&&r.entry.machineName!==r.entry.name?' / '+r.entry.machineName:'')+(['weighted','assisted'].includes(r.mode)?' / '+(r.entry.basis||'total'):''))+'</option>').join('')+'</select></label></div>'+records.map((r,i)=>'<div class="focus-result" data-focus-key="'+esc(recordKey(r))+'" '+(i===focus?'':'hidden')+'><div class="focus-values"><div><small>First result</small><b>'+esc(r.first)+'</b></div><div><small>Latest result</small><b>'+esc(r.latest)+'</b></div><div><small>Change</small><b class="'+(r.improved?'gain':'')+'">'+esc(r.change)+'</b></div></div>'+profileChart(r,esc)+'</div>').join('')+'</section>';
+ return '<section class="panel client-focus"><div class="client-section-heading"><div><span class="profile-eyebrow">PERFORMANCE</span><h2>Progress over time</h2></div><label class="focus-select">Activity<select data-focus-activity aria-label="Progress activity">'+records.map((r,i)=>'<option value="'+esc(recordKey(r))+'" '+(i===focus?'selected':'')+'>'+esc(r.entry.name+' · '+categoryName(r.mode)+(r.entry.machineName&&r.entry.machineName!==r.entry.name?' / '+r.entry.machineName:'')+(['weighted','assisted'].includes(r.mode)?' / '+(r.entry.basis||'total'):''))+'</option>').join('')+'</select></label></div>'+focusResult(records[focus],esc)+'</section>';
 }
 function profileTabs(state,sessionCount,esc){
  return '<div class="client-tabs" role="tablist" aria-label="Client sections">'+[['progress','Progress','progress'],['history','Sessions ('+sessionCount+')','history'],['details','Client details','user']].map(([k,n,i])=>'<button type="button" role="tab" data-client-tab="'+k+'" id="client-tab-'+k+'" aria-controls="client-pane-'+k+'" aria-selected="'+(state.tab===k)+'">'+icon(i)+esc(n)+'</button>').join('')+'</div>';
@@ -24,7 +28,7 @@ export function clientCards(clients,query,esc,link){
  const q=query.trim().toLowerCase(),items=clients.filter(c=>c.name.toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name));
  return items.length?items.map(c=>'<a class="client-card" href="#client/'+esc(c.id)+'"><span class="client-initial">'+esc(c.name.trim().split(/\s+/).slice(0,2).map(x=>x[0]?.toUpperCase()||'').join(''))+'</span><span class="client-info"><strong>'+esc(c.name)+'</strong><small>'+esc(c.goal||'Personal training')+'</small></span><span class="client-status '+(c.status==='archived'?'inactive':'')+'">'+esc(c.status==='archived'?'Archived':c.status==='paused'?'Paused':'Active')+'</span><span aria-hidden="true" class="client-arrow">›</span></a>').join(''):'<p class="quiet-empty">'+(q?'No clients match your search.':'Add your first client to get started.')+'</p>';
 }
-export function clientDashboard({c,db,esc,button,link,box,workoutLines,bookingLines,simpleRows,performance,showSet,comparable,trainingTrend,trendChart,unit}){
+export function clientDashboard({c,db,esc,button,link,box,workoutLines,bookingLines,simpleRows,performance,showSet,comparable,trainingTrend,trendChart,unit,bindChart}){
  if(!c)return '<p>Client not found.</p>';
  const sessions=db.workouts.filter(w=>w.client===c.id&&w.status==='finished').sort((a,b)=>b.date.localeCompare(a.date)||b.started-a.started);
  const drafts=db.workouts.filter(w=>w.client===c.id&&w.status==='draft');
@@ -42,8 +46,16 @@ export function clientDashboard({c,db,esc,button,link,box,workoutLines,bookingLi
  const others='<details class="advanced"><summary>Appointments &amp; attendance</summary>'+bookingLines(db.appointments.filter(a=>a.client===c.id))+'</details><details class="advanced"><summary>More client information</summary><div class="actions">'+link('Progress photos','photos/'+c.id)+link('Reports','reports/'+c.id)+'</div>'+simpleRows('packages',db.packages.filter(p=>p.client===c.id))+simpleRows('measurements',db.measurements.filter(m=>m.client===c.id&&!weights.includes(m)))+'</details>';
  const history=box('Training history ('+sessions.length+')',sessions.length?sessions.map(w=>'<details class="session-history"><summary><strong>'+esc(w.date)+'</strong><span>'+esc(w.name)+' · '+w.entries.filter(e=>e.sets.some(s=>s.done)).length+' activities</span></summary>'+w.entries.filter(e=>e.sets.some(s=>s.done)).map(e=>'<div class="history-entry"><strong>'+esc(e.name)+'</strong><small>'+esc(e.sets.filter(s=>s.done).map(s=>showSet(s,e)+(s.type==='warm-up'?' (warm-up)':'')).join(' · '))+'</small></div>').join('')+link('View full session','session/'+w.id)+'</details>').join(''):'<p class="muted">No completed training sessions yet.</p>');
  const details=box('Client information','<div class="client-detail-grid"><div><small>Training goal</small><strong>'+esc(c.goal||'Not specified')+'</strong></div><div><small>Status</small><strong>'+esc(status)+'</strong></div>'+(c.phone?'<div><small>Phone</small><strong>'+esc(c.phone)+'</strong></div>':'')+'</div>'+button('Edit profile','edit:clients',c.id))+box('Notes',button('Add note','clientNote',c.id)+simpleRows('notes',db.notes.filter(n=>n.client===c.id)))+'<details class="advanced optional-body"><summary>Body weight (optional)</summary>'+button('Log body weight','clientMeasure',c.id)+(last?'<p>Latest body weight: <strong>'+esc(fmt(convert(last))+' '+unit)+'</strong></p>':'')+weightChart+simpleRows('measurements',weights.slice(-5).reverse())+'</details>'+others;
+ if(bindChart)bindChart(select=>{
+  if(!select)return;
+  select.onchange=()=>{
+   const selected=records[select.selectedIndex];
+   clientUI.set(c.id,{...clientUI.get(c.id),focus:recordKey(selected)});
+   select.closest('.client-focus').querySelector('.focus-result').outerHTML=focusResult(selected,esc);
+  };
+ });
  const pane=(key,html)=>'<section role="tabpanel" id="client-pane-'+key+'" aria-labelledby="client-tab-'+key+'" class="client-pane" data-client-pane="'+key+'" '+(state.tab===key?'':'hidden')+'>'+html+'</section>';
- return '<div class="client-workspace" data-client-profile="'+esc(c.id)+'">'+header+progress+profileTabs(state,sessions.length,esc)+pane('progress',(drafts.length?box('Training in progress',workoutLines(drafts)):'')+progressFocus(records,state,esc)+lifts)+pane('history',history+link('Detailed training history','progress/'+c.id))+pane('details',details)+'</div>';
+ return '<div class="client-workspace" data-client-profile="'+esc(c.id)+'">'+header+profileTabs(state,sessions.length,esc)+pane('progress',progress+(drafts.length?box('Training in progress',workoutLines(drafts)):'')+progressFocus(records,state,esc)+lifts)+pane('history',history+link('Detailed training history','progress/'+c.id))+pane('details',details)+'</div>';
 }
 
 export function activityProgress(sessions,client,performance,comparable,unit='kg'){
@@ -110,7 +122,7 @@ export function filterActivities(root){
  root.querySelector('[data-activity-empty]').hidden=visible!==0;
 }
 if(typeof document!=='undefined'){
- const onFilter=e=>{if(e.target.matches('[data-activity-search],select[data-activity-mode]'))filterActivities(e.target.closest('.panel'));if(e.target.matches('[data-focus-activity]')){const root=e.target.closest('[data-client-profile]'),state=clientUI.get(root.dataset.clientProfile)||{tab:'progress'};clientUI.set(root.dataset.clientProfile,{...state,focus:e.target.value});root.querySelectorAll('[data-focus-key]').forEach(x=>x.hidden=x.dataset.focusKey!==e.target.value);}};
+ const onFilter=e=>{if(e.target.matches('[data-activity-search],select[data-activity-mode]'))filterActivities(e.target.closest('.panel'));};
  document.addEventListener('input',onFilter);document.addEventListener('change',onFilter);
  window.addEventListener('hashchange',()=>{const [page,raw]=location.hash.slice(1).split('/');if(page==='client'&&raw){let id=raw;try{id=decodeURIComponent(raw)}catch{}const state=clientUI.get(id)||{};clientUI.set(id,{...state,tab:'progress'});}});
  document.addEventListener('click',e=>{const b=e.target.closest('[data-client-tab]');if(!b)return;const root=b.closest('[data-client-profile]'),tab=b.dataset.clientTab,state=clientUI.get(root.dataset.clientProfile)||{};clientUI.set(root.dataset.clientProfile,{...state,tab});root.querySelectorAll('[data-client-tab]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));root.querySelectorAll('[data-client-pane]').forEach(x=>x.hidden=x.dataset.clientPane!==tab);});

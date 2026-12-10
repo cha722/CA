@@ -1,8 +1,8 @@
 import {initializeApp} from 'firebase/app';
-import {getAuth,connectAuthEmulator,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'firebase/auth';
+import {initializeAuth,indexedDBLocalPersistence,browserLocalPersistence,browserSessionPersistence,connectAuthEmulator,signInWithEmailAndPassword,signOut,onAuthStateChanged} from 'firebase/auth';
 import {getFirestore,connectFirestoreEmulator,doc,collection,onSnapshot,runTransaction} from 'firebase/firestore';
 import {UID,email,config,overlap} from './domain.js';
-const app=initializeApp(typeof EMULATOR_BUILD!=="undefined" && EMULATOR_BUILD ? {...config, projectId:"demo-coach"} : config), auth=getAuth(app), db=getFirestore(app);
+const app=initializeApp(typeof EMULATOR_BUILD!=="undefined" && EMULATOR_BUILD ? {...config, projectId:"demo-coach"} : config), auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence,browserSessionPersistence]}), db=getFirestore(app);
 if(typeof EMULATOR_BUILD!=="undefined" && EMULATOR_BUILD){
  connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});
  connectFirestoreEmulator(db,'127.0.0.1',8180);
