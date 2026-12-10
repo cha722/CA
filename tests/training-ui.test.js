@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {completeDraft,applyVisibleEdits} from '../web/training-ui.js';
+import {completeDraft,applyVisibleEdits,freshExercise,newTrainingFrom} from '../web/training-ui.js';
 import {validSet} from '../web/domain.js';
 const set=(values={})=>({weight:'',reps:'',value:'',done:false,type:'working',...values});
 const entry=(name,mode,sets)=>({name,mode,sets});
@@ -20,3 +20,5 @@ test('the last visible input is captured before final save',()=>{
  assert.equal(completeDraft(w,validSet),1);
  assert.equal(w.entries[0].sets[0].reps,'8');
 });
+
+test('reusing a previous exercise never pre-enters historical results',()=>{let n=0;const id=()=>String(++n);const previous={id:'old',client:'a',appointment:'booking',status:'finished',entries:[{name:'Bench',mode:'weighted',sets:[set({weight:'80',reps:'8',done:true})]}]};const next=newTrainingFrom(previous,id,'2026-12-10');assert.equal(next.status,'draft');assert.equal(next.appointment,'');assert.equal(next.entries[0].sets[0].weight,'');assert.equal(next.entries[0].sets[0].reps,'');assert.equal(next.entries[0].sets[0].done,false);assert.equal(previous.entries[0].sets[0].weight,'80');assert.throws(()=>completeDraft(next,validSet),/at least one set/);});
