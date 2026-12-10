@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activityChoices,resolveActivity,initialResult} from '../web/activity-picker.js';
+import {activityChoices,resolveActivity,initialResult,recentActivityChoices,preferredTracking} from '../web/activity-picker.js';
 import {validSet} from '../web/domain.js';
 const moves=[{id:'p',name:'Push-up',equipment:'body only'},{id:'b',name:'Bench press',equipment:'barbell'},{id:'l',name:'Leg press',equipment:'machine'}];
 const machines=[{id:'m1',name:'Gym leg press',type:'Leg press'}];
@@ -8,3 +8,5 @@ test('separate machine and movement selections',()=>{assert.deepEqual(activityCh
 test('movements can use repetitions alone or weighted repetitions',()=>{const a=resolveActivity({activityKind:'movement',move:'Push-up',mode:'bodyweight'},moves,machines);assert.equal(a.mode,'bodyweight');assert.equal(resolveActivity({activityKind:'movement',move:'Push-up',mode:'weighted'},moves,machines).mode,'weighted');});
 test('optional initial set accepts complete results and rejects incomplete machine loads',()=>{const entry={mode:'weighted',sets:[{weight:'',reps:'',value:'',done:false}]};assert.equal(initialResult(entry,{},validSet).sets[0].weight,'');assert.throws(()=>initialResult(entry,{initialReps:'10'},validSet));assert.equal(initialResult(entry,{initialWeight:'80',initialReps:'10'},validSet).sets[0].weight,'80');const movement={mode:'bodyweight',sets:[{}]};assert.equal(initialResult(movement,{initialReps:'15'},validSet).sets[0].reps,'15');});
 test('custom movement name must be explicitly selected',()=>{const a=resolveActivity({activityKind:'movement',move:'Side steps',selectedActivity:'custom:movement:side steps',mode:'bodyweight'},moves,machines);assert.equal(a.move.id,'custom:movement:side steps');assert.throws(()=>resolveActivity({activityKind:'movement',move:'Side steps',mode:'bodyweight'},moves,machines));});
+
+test('remember the selected client’s latest tracking method without mixing clients or drafts',()=>{const make=(client,date,mode,status='finished')=>({client,date,status,started:1,entries:[{exercise:'p',machine:'',mode,unit:'lb',basis:'per hand',sets:[{done:true}]}]});const recent=recentActivityChoices([make('a','2026-01-01','bodyweight'),make('a','2026-01-05','weighted'),make('b','2026-01-06','time'),make('a','2026-01-07','time','draft')],'a');assert.equal(recent.length,1);assert.deepEqual(preferredTracking(moves[0],'movement',recent,'kg'),{mode:'weighted',basis:'per hand',unit:'lb'});assert.equal(preferredTracking(moves[0],'movement',[],'kg').mode,'bodyweight');});
