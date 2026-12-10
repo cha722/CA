@@ -48,13 +48,20 @@ export function clientDashboard({c,db,esc,button,link,box,workoutLines,bookingLi
 
 export function activityProgress(sessions,client,performance,comparable,unit='kg'){
  const records=[];
- const seen=[];
+ const groups=new Map();
  const fmt=n=>Number(n.toFixed(2)).toString();
  const load=(s,e)=>Number(s.weight)*(e.unit===unit?1:unit==='kg'?0.45359237:2.20462262);
- for(const w of sessions)for(const entry of w.entries){
-  if(seen.some(e=>comparable(e,entry)))continue;
-  seen.push(entry);
-  const h=performance(sessions,client,entry);
+ for(const w of sessions){
+  if(w.client!==client||w.status!=='finished')continue;
+  for(const entry of w.entries){
+   const key=recordKey(entry.mode?{entry,mode:entry.mode}:{entry,mode:''});
+   let group=groups.get(key);
+   if(!group){group={entry,workouts:new Map()};groups.set(key,group);}
+   group.workouts.set(w.id,w);
+  }
+ }
+ for(const {entry,workouts} of groups.values()){
+  const h=performance([...workouts.values()],client,entry);
   if(!h.history.length)continue;
   const dates=new Map();
   const allDates=new Map();
