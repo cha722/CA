@@ -128,6 +128,7 @@ with sync_playwright() as pw:
     page.locator('[data-client-tab="progress"]').click()
     page.locator(".activity-card").filter(has_text="Heaviest weight lifted").get_by_role("button",name="Record this exercise").click()
     expect(page.locator(".training-card")).to_have_count(1)
+    expect(page.locator(".record-reference-best").get_by_text("55 kg × 9 reps",exact=True)).to_be_visible()
     expect(page.locator('[data-set="0"][data-key="weight"]')).to_have_value("")
     expect(page.locator('[data-set="0"][data-key="reps"]')).to_have_value("")
     page.get_by_role("button",name="Remove set 3",exact=True).click()
