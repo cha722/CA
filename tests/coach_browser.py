@@ -88,6 +88,7 @@ with sync_playwright() as pw:
     page.locator(".exercise-option").first.click()
     expect(dialog().locator("[name=mode]")).to_have_value("weighted")
     expect(dialog().locator(".record-reference-best").get_by_text("50 kg × 8 reps",exact=True)).to_be_visible()
+    expect(dialog().locator(".exercise-option.selected")).to_contain_text("Previously used")
     submit("Add exercise")
     enter("weight","55")
     enter("reps","9")
