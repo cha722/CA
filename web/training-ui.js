@@ -33,8 +33,15 @@ export function trainingCard({e,w,i,editable,history,esc,button,line,showSet,opt
   if(!editable)return s.done?line('Set '+(j+1),showSet(s,e)+' · '+s.type):'';
   const fields=timed?control('value',j,s.value,e.mode==='time'?'Seconds':'Metres'):
    (body?'':control('weight',j,s.weight,e.mode==='assisted'?'Assistance ('+e.unit+')':'Weight ('+e.unit+')'))+control('reps',j,s.reps,'Reps');
-  return '<div class="training-set '+(timed||body?'single-value':'')+'"><span class="set-number">'+(j+1)+'</span>'+fields+'<label class="set-done"><span>Done</span><input '+attr('done',j)+' type="checkbox" '+(s.done?'checked':'')+'></label></div>';
+  return '<div class="training-set '+(timed||body?'single-value':'')+'"><span class="set-number">'+(j+1)+'</span>'+fields+'<label class="set-done"><span>Done</span><input '+attr('done',j)+' type="checkbox" '+(s.done?'checked':'')+'></label><button type="button" class="remove-set" data-act="removeSet" data-id="'+i+'/'+j+'" aria-label="Remove set '+(j+1)+'" title="Remove set">×</button></div>';
  }).join('');
  const extras=editable?'<div class="training-card-actions">'+button('Add set','addSet',i)+(prev?button('Copy last session','copySets',i):'')+'</div><details class="advanced"><summary>More exercise options</summary>'+e.sets.map((s,j)=>'<label>Set '+(j+1)+' type<select '+attr('type',j)+'>'+options(enumRows(['working','warm-up','drop','back-off','failure','AMRAP']),s.type)+'</select></label>').join('')+control('settings',-1,e.settings,'Machine adjustments','text')+control('notes',-1,e.notes,'Notes','text')+button('Remove exercise','removeEntry',i)+'</details>':'<small>'+esc([e.settings,e.notes].filter(Boolean).join(' · '))+'</small>';
  return '<section class="panel training-card">'+header+'<div class="training-sets">'+rows+'</div>'+extras+'</section>';
+}
+
+export function freshExercise(entry,id){
+ return {...entry,id:id(),sets:Array.from({length:Math.max(1,entry.sets.length)},(_,i)=>({id:id(),weight:'',reps:'',value:'',done:false,type:entry.sets[i]?.type||'working'}))};
+}
+export function newTrainingFrom(source,id,date){
+ return {...source,id:id(),rev:0,appointment:'',date,started:Date.now(),ended:null,status:'draft',entries:source.entries.map(e=>freshExercise(e,id))};
 }
