@@ -17,7 +17,8 @@ export function timetable({day,view,rows,start,end,today,clientName,esc,button,l
   }).join('')+'</div>';
  }
  const dates=view==='week'?Array.from({length:7},(_,i)=>shift(monday(day),i)):[day];
- const relevant=sorted.filter(a=>dates.includes(a.date));
+ const period=sorted.filter(a=>dates.includes(a.date));
+ const relevant=period.filter(booked),inactive=period.filter(a=>!booked(a)&&(!filterClient||a.client===filterClient));
  const lo=Math.max(0,Math.floor(Math.min(mins(start),...relevant.map(a=>mins(a.start)))/30)*30);
  const hi=Math.min(1440,Math.ceil(Math.max(mins(end),...relevant.map(a=>mins(a.end)))/30)*30);
  const slots=Array.from({length:(hi-lo)/30},(_,i)=>lo+i*30),height=(hi-lo)*2;
@@ -32,5 +33,5 @@ export function timetable({day,view,rows,start,end,today,clientName,esc,button,l
    return '<button type="button" class="calendar-slot free-slot" style="top:'+top+'px" data-act="bookSlot" data-id="'+d+'|'+clock(m)+'|'+clock(next)+'" aria-label="Book '+d+' at '+clock(m)+'">+ Book</button>';
   }).join('')+events.map(({a,from,to,lane})=>'<article class="calendar-event '+status(a)+'" style="top:'+((from-lo)*2)+'px;height:'+(Math.min(hi-from,to-from)*2)+'px;left:calc('+(lane*100/lanes.length)+'% + 3px);width:calc('+(100/lanes.length)+'% - 6px)"><button type="button" class="event-edit" data-act="booking" data-id="'+esc(a.id)+'"><strong>'+esc(filterClient&&a.client!==filterClient?'Busy':clientName(a.client))+'</strong><small>'+esc(a.start+' – '+a.end)+'</small><span>'+esc(filterClient&&a.client!==filterClient?'Other client':a.name)+'</span></button>'+((!filterClient||a.client===filterClient)&&['scheduled','confirmed'].includes(a.status)?button('Record','startBooking',a.id):'')+'</article>').join('')+'</div>';
  }).join('');
- return legend+'<p class="calendar-hint">Tap a free time to book, or a session to edit.</p><div class="timetable-scroll" tabindex="0" aria-label="Schedule timetable"><div class="timetable '+view+'" style="--days:'+dates.length+'"><div class="calendar-head"><div>Time</div>'+dates.map(d=>'<button type="button" class="calendar-day-head '+(d===today?'is-today':'')+'" data-act="openDay" data-id="'+d+'">'+esc(label(d,{weekday:'short',day:'numeric',month:'short'}))+'</button>').join('')+'</div><div class="calendar-body"><div class="calendar-hours" style="height:'+height+'px">'+slots.map(m=>'<span style="top:'+((m-lo)*2)+'px">'+clock(m)+'</span>').join('')+'</div>'+columns+'</div></div></div>';
+ return legend+'<p class="calendar-hint">Tap a free time to book, or a session to edit.</p><div class="timetable-scroll" tabindex="0" aria-label="Schedule timetable"><div class="timetable '+view+'" style="--days:'+dates.length+'"><div class="calendar-head"><div>Time</div>'+dates.map(d=>'<button type="button" class="calendar-day-head '+(d===today?'is-today':'')+'" data-act="openDay" data-id="'+d+'">'+esc(label(d,{weekday:'short',day:'numeric',month:'short'}))+'</button>').join('')+'</div><div class="calendar-body"><div class="calendar-hours" style="height:'+height+'px">'+slots.map(m=>'<span style="top:'+((m-lo)*2)+'px">'+clock(m)+'</span>').join('')+'</div>'+columns+'</div></div></div>'+(inactive.length?'<details class="advanced cancelled-sessions"><summary>Cancelled &amp; missed sessions ('+inactive.length+')</summary>'+list(inactive)+'</details>':'');
 }

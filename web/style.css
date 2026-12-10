@@ -36,3 +36,5 @@ button:disabled{opacity:.58;cursor:wait}.training-card-title>div:first-child{min
 
 /* Quick activity reuse and safe series removal */
 .training-set{grid-template-columns:30px repeat(2,minmax(0,1fr)) 52px 36px}.training-set.single-value{grid-template-columns:30px minmax(0,1fr) 52px 36px}.training-set .remove-set{font-size:1.25rem;min-width:0;width:36px;height:36px;padding:0;align-self:center;color:#9c4141;background:transparent;border:1px solid var(--line);border-radius:8px}.activity-quick button{min-height:42px;width:100%;font-weight:600}.activity-quick{margin-top:2px}@media(max-width:800px){.training-set{grid-template-columns:18px repeat(2,minmax(0,1fr)) 33px 27px;gap:4px}.training-set.single-value{grid-template-columns:18px minmax(0,1fr) 33px 27px}.training-set .remove-set{width:27px;height:32px}.training-set label{font-size:.7rem}.training-set .set-done input{width:21px;height:21px}.training-set input{padding:8px 4px}}
+
+.cancelled-sessions{margin-top:10px}.cancelled-sessions summary{font-weight:600;cursor:pointer}.cancelled-sessions .item{margin-top:6px}
