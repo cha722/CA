@@ -55,7 +55,7 @@ export function clientDashboard({c,db,esc,button,link,box,workoutLines,bookingLi
   };
  });
  const pane=(key,html)=>'<section role="tabpanel" id="client-pane-'+key+'" aria-labelledby="client-tab-'+key+'" class="client-pane" data-client-pane="'+key+'" '+(state.tab===key?'':'hidden')+'>'+html+'</section>';
- return '<div class="client-workspace" data-client-profile="'+esc(c.id)+'">'+header+progress+profileTabs(state,sessions.length,esc)+pane('progress',(drafts.length?box('Training in progress',workoutLines(drafts)):'')+progressFocus(records,state,esc)+lifts)+pane('history',history+link('Detailed training history','progress/'+c.id))+pane('details',details)+'</div>';
+ return '<div class="client-workspace" data-client-profile="'+esc(c.id)+'">'+header+profileTabs(state,sessions.length,esc)+pane('progress',progress+(drafts.length?box('Training in progress',workoutLines(drafts)):'')+progressFocus(records,state,esc)+lifts)+pane('history',history+link('Detailed training history','progress/'+c.id))+pane('details',details)+'</div>';
 }
 
 export function activityProgress(sessions,client,performance,comparable,unit='kg'){
