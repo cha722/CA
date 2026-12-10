@@ -85,6 +85,7 @@ with sync_playwright() as pw:
     expect(page.locator(".activity-card")).to_have_count(1)
     expect(page.locator(".activity-card").get_by_text("50 kg × 8 reps",exact=True).first).to_be_visible()
     btn("Record training").click()
+    expect(btn("Add exercise")).to_be_visible(timeout=12000)
     draft_url=page.url
     page.get_by_role("link",name="‹ Client profile").click()
     btn("Record training").click()
