@@ -27,8 +27,7 @@ export function trainingCard({e,w,i,editable,history,esc,button,line,showSet,opt
  const attr=(key,j)=>'data-entry="'+i+'" data-set="'+j+'" data-key="'+key+'"';
  const control=(key,j,value,label,type='number')=>'<label><span>'+esc(label)+'</span><input '+attr(key,j)+' type="'+type+'" value="'+esc(value)+'" '+(type==='number'?'min="0" step="'+(key==='reps'?'1':'any')+'" inputmode="'+(key==='reps'?'numeric':'decimal')+'" placeholder="0"':'')+'></label>';
  const timed=['time','distance'].includes(e.mode),body=e.mode==='bodyweight';
- const last=prev?prev.sets.map(s=>showSet(s,prev.entry)).join(' · '):'First time recording this exercise';
- const header='<div class="training-card-title"><div><small>'+((e.activityKind==='machine'||e.machine)?'Machine':'Exercise')+' '+(i+1)+'</small><h2>'+esc(e.name)+'</h2>'+(e.machineName&&e.machineName!==e.name?'<small>'+esc(e.machineName)+'</small>':'')+'</div>'+(history.best?'<div class="training-best"><small>Personal best</small><strong>'+esc(showSet(history.best.set,history.best.entry))+'</strong></div>':'')+'</div><p class="training-last"><strong>Previous session:</strong> '+esc(last)+'</p>';
+ const header='<div class="training-card-title"><div><small>'+((e.activityKind==='machine'||e.machine)?'Machine':'Exercise')+' '+(i+1)+'</small><h2>'+esc(e.name)+'</h2>'+(e.machineName&&e.machineName!==e.name?'<small>'+esc(e.machineName)+'</small>':'')+'</div></div>'+(editable?recordReference(history,e,esc):'');
  const rows=e.sets.map((s,j)=>{
   if(!editable)return s.done?line('Set '+(j+1),showSet(s,e)+' · '+s.type):'';
   const fields=timed?control('value',j,s.value,e.mode==='time'?'Seconds':'Metres'):
@@ -44,4 +43,26 @@ export function freshExercise(entry,id){
 }
 export function newTrainingFrom(source,id,date){
  return {...source,id:id(),rev:0,appointment:'',date,started:Date.now(),ended:null,status:'draft',entries:source.entries.map(e=>freshExercise(e,id))};
+}
+
+export function recordSnapshot(history,entry){
+ const mode=entry.mode,weighted=mode==='weighted'||mode==='assisted',unit=entry.unit==='lb'?'lb':'kg';
+ const value=(s,e)=>weighted?Number(s.weight)*(e.unit===unit?1:e.unit==='lb'?0.45359237:2.20462262185):mode==='bodyweight'?Number(s.reps):Number(s.value);
+ const fmt=n=>Number(n.toFixed(2)).toString();
+ const display=(s,e)=>fmt(value(s,e))+(weighted?' '+unit+' × '+s.reps+' reps':mode==='bodyweight'?' reps':mode==='time'?' sec':' m');
+ const label={weighted:'Heaviest weight lifted',assisted:'Lowest assistance',bodyweight:'Most repetitions',time:'Longest duration',distance:'Farthest distance'}[mode]||'Personal best';
+ let best=null;
+ for(const row of history.history||[])for(const set of row.sets){
+  const v=value(set,row.entry);
+  if(!Number.isFinite(v))continue;
+  const diff=best?v-best.value:0;
+  if(!best||(mode==='assisted'?diff<-.000001:diff>.000001)||(Math.abs(diff)<.000001&&Number(set.reps)>Number(best.set.reps)))best={value:v,set,row};
+ }
+ const last=history.last;
+ return {label,best:best?display(best.set,best.row.entry):'',date:best?.row.workout.date||'',warmup:best?.set.type==='warm-up',previous:last?last.sets.map(s=>display(s,last.entry)):[],previousDate:last?.workout.date||''};
+}
+export function recordReference(history,entry,esc){
+ const r=recordSnapshot(history,entry);
+ if(!r.best)return '<div class="record-reference empty-reference"><strong>No previous record</strong><small>This is the first recorded performance for this activity and tracking method.</small></div>';
+ return '<div class="record-reference"><div class="record-reference-best"><small>ALL-TIME PERSONAL BEST</small><span>'+esc(r.label)+'</span><strong>'+esc(r.best)+'</strong><small>'+esc(r.date+(r.warmup?' · Warm-up':''))+'</small></div><div class="record-reference-last"><small>PREVIOUS SESSION · '+esc(r.previousDate)+'</small><div class="record-previous-sets">'+r.previous.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div></div></div>';
 }

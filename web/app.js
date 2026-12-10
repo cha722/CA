@@ -93,7 +93,7 @@ function addExercise(w){
  if(!w||w.status!=='draft')throw Error('Open an active training session.');
  const moves=movementList(),machines=db.machines.filter(m=>m.status==='available');
  modal('Add exercise',activityForm(settings().unit,esc),async v=>{const a=resolveActivity(v,moves,machines);const entry=initialResult({...entryFor(a.move,a.machine,a.mode,a.basis,a.unit),activityKind:a.kind},v,validSet);await changeWorkout(w.id,current=>current.entries.push(entry))},'Add exercise');
- wireActivityForm(dialog,moves,machines,esc);
+ wireActivityForm(dialog,moves,machines,esc,e=>performance(db.workouts,w.client,e,w.id));
 }
 function changeWorkout(key,mutate,redraw=true){
  writing++;const task=revisionQueue.then(async()=>{const old=row('workouts',key);if(!old)throw Error('Workout unavailable');const next=structuredClone(old);mutate(next);const updated=await save('workouts',next,old.rev);const index=db.workouts.findIndex(r=>r.id===key);if(index>=0&&db.workouts[index].rev<=updated.rev)db.workouts[index]=updated;});
