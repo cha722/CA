@@ -25,7 +25,7 @@ server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(http.se
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url="http://127.0.0.1:"+str(server.server_port)
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(args=["--no-sandbox","--disable-gpu"])
+    browser=pw.chromium.launch(executable_path=os.environ.get('CA_CHROMIUM'),args=["--no-sandbox","--disable-gpu"])
     page=browser.new_page(viewport={"width":390,"height":844})
     errors=[]
     page.on("pageerror",lambda error:errors.append(str(error)))
@@ -107,7 +107,7 @@ with sync_playwright() as pw:
     expect(page.locator(".activity-change").get_by_text("+5 kg",exact=True)).to_be_visible()
     expect(page.get_by_role("heading",name="Progress over time",exact=True)).to_be_visible()
     page.get_by_label("Progress activity").select_option(label="Plank · Duration")
-    expect(page.locator(".focus-result:visible")).to_have_count(1)
+    expect(page.locator(".focus-result")).to_have_count(1)
     expect(page.locator(".focus-result:visible").get_by_text("45 sec",exact=True).first).to_be_visible()
     page.get_by_label("Progress activity").select_option(index=0)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -190,6 +190,9 @@ with sync_playwright() as pw:
     page.reload()
     expect(page.get_by_text("Personal records",exact=True)).to_be_visible(timeout=20000)
     assert "50 kg × 8" in page.locator("main").inner_text()
+    go("catalog/Bench%20Press")
+    page.reload()
+    expect(page.locator('[name="query"]')).to_have_value("Bench Press",timeout=20000)
     for width in [390,1366]:
         page.set_viewport_size({"width":width,"height":880})
         go("home")
