@@ -10,7 +10,7 @@ import {login,logout,identity,watch,save,book,finish} from './db.js';
 import {performance,showSet,validSet,localDate,comparable} from './domain.js';
 const root=document.querySelector('#app'),dialog=document.querySelector('dialog'),msg=document.querySelector('#notice');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const img=(pose,cls='')=>'<img class="coach-avatar '+cls+'" src="assets/'+pose+'.webp?v=26" alt="Coach Ahmed" decoding="async">';
+const img=(pose,cls='')=>'<img class="coach-avatar '+cls+'" src="assets/'+pose+'.webp?v=27" alt="Coach Ahmed" decoding="async">';
 const button=(text,action,id='',primary=false)=>'<button type="button" data-act="'+action+'" data-id="'+esc(id)+'" class="'+(primary?'primary':'')+'">'+esc(text)+'</button>';
 const link=(name,path)=>'<a class="button" href="#'+esc(path)+'">'+esc(name)+'</a>';
 const empty=(s)=>'<div class="quiet-empty">'+esc(s)+'</div>';
@@ -44,7 +44,7 @@ identity(ok=>{allowed=ok;ready=false;problem='';stops.forEach(f=>f());stops=[];f
 let catalogRequest;
 function loadCatalog(){
  if(catalogRequest)return catalogRequest;
- catalogRequest=fetch('./catalog.json?v=26').then(r=>{if(!r.ok)throw Error();return r.json()}).then(x=>{catalog=x;if(ready&&route()[0]==='catalog')refreshWorkspace()}).catch(()=>{catalogRequest=null;notify('Exercise catalog unavailable. Check your connection and retry.');});
+ catalogRequest=fetch('./catalog.json?v=27').then(r=>{if(!r.ok)throw Error();return r.json()}).then(x=>{catalog=x;if(ready&&route()[0]==='catalog')refreshWorkspace()}).catch(()=>{catalogRequest=null;notify('Exercise catalog unavailable. Check your connection and retry.');});
  return catalogRequest;
 }
 async function saveRecord(kind,item,rev){const saved=await save(kind,item,rev);const index=db[kind].findIndex(x=>x.id===saved.id);if(index<0)db[kind].push(saved);else if((db[kind][index].rev||0)<=saved.rev)db[kind][index]=saved;return saved}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {activityChoices,resolveActivity,initialResult,recentActivityChoices,preferredTracking} from '../web/activity-picker.js';
+import {activityChoices,resolveActivity,initialResult,recentActivityChoices,preferredTracking,otherWeightRecords} from '../web/activity-picker.js';
 import {validSet} from '../web/domain.js';
 const moves=[{id:'p',name:'Push-up',equipment:'body only'},{id:'b',name:'Bench press',equipment:'barbell'},{id:'l',name:'Leg press',equipment:'machine'}];
 const machines=[{id:'m1',name:'Gym leg press',type:'Leg press'}];
@@ -10,3 +10,6 @@ test('optional initial set accepts complete results and rejects incomplete machi
 test('custom movement name must be explicitly selected',()=>{const a=resolveActivity({activityKind:'movement',move:'Side steps',selectedActivity:'custom:movement:side steps',mode:'bodyweight'},moves,machines);assert.equal(a.move.id,'custom:movement:side steps');assert.throws(()=>resolveActivity({activityKind:'movement',move:'Side steps',mode:'bodyweight'},moves,machines));});
 
 test('remember the selected client’s latest tracking method without mixing clients or drafts',()=>{const make=(client,date,mode,status='finished')=>({client,date,status,started:1,entries:[{exercise:'p',machine:'',mode,unit:'lb',basis:'per hand',sets:[{done:true}]}]});const recent=recentActivityChoices([make('a','2026-01-01','bodyweight'),make('a','2026-01-05','weighted'),make('b','2026-01-06','time'),make('a','2026-01-07','time','draft')],'a');assert.equal(recent.length,1);assert.deepEqual(preferredTracking(moves[0],'movement',recent,'kg'),{mode:'weighted',basis:'per hand',unit:'lb'});assert.equal(preferredTracking(moves[0],'movement',[],'kg').mode,'bodyweight');});
+
+test('previous custom movements and machines appear in their own picker',()=>{const history=[{exercise:'custom:machine:my press',name:'My press'},{exercise:'custom:movement:my squat',name:'My squat'}];assert.equal(activityChoices(moves,machines,'machine',history).at(-1).id,'custom:machine:my press');assert.equal(activityChoices(moves,machines,'movement',history).at(-1).id,'custom:movement:my squat');});
+test('other weighted records stay separated by load convention when current mode is unweighted',()=>{const entry={exercise:'p',machine:'',mode:'bodyweight',basis:'total',unit:'kg'};const getHistory=e=>e.basis==='per hand'?{history:[{entry:e,workout:{date:'2026-01-01'},sets:[{weight:25,reps:8}]}]}:{history:[]};assert.deepEqual(otherWeightRecords(entry,getHistory).map(x=>[x.basis,x.best]),[['per hand','25 kg × 8 reps']]);});
